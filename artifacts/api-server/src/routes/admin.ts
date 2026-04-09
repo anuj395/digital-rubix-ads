@@ -452,6 +452,64 @@ router.get("/integrations", ...adminOnly, (_req, res) => {
   });
 });
 
+const CRED_PREFIX = "cred.";
+const ALLOWED_CRED_KEYS = new Set([
+  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+  "META_APP_ID", "META_APP_SECRET",
+  "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET",
+  "TIKTOK_APP_ID", "TIKTOK_APP_SECRET",
+  "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
+  "STRIPE_PLUS_PRICE_ID", "STRIPE_PRO_PRICE_ID", "STRIPE_MAX_PRICE_ID",
+  "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET",
+  "PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET", "PAYPAL_WEBHOOK_ID",
+  "PUBLIC_URL",
+]);
+
+router.get("/credentials", ...adminOnly, async (_req, res) => {
+  const rows = await db.select().from(platformSettings)
+    .where(sql`${platformSettings.key} LIKE 'cred.%'`);
+  const saved: Record<string, boolean> = {};
+  for (const row of rows) {
+    const envKey = row.key.slice(CRED_PREFIX.length);
+    saved[envKey] = true;
+  }
+  const fromEnv: Record<string, boolean> = {};
+  for (const k of ALLOWED_CRED_KEYS) {
+    if (process.env[k]) fromEnv[k] = true;
+  }
+  res.json({ saved, fromEnv });
+});
+
+router.post("/credentials", ...adminOnly, async (req, res) => {
+  const { key, value } = req.body;
+  if (!key || typeof key !== "string" || !ALLOWED_CRED_KEYS.has(key)) {
+    res.status(400).json({ error: "Invalid credential key" });
+    return;
+  }
+  if (!value || typeof value !== "string") {
+    res.status(400).json({ error: "Value is required" });
+    return;
+  }
+  const dbKey = `${CRED_PREFIX}${key}`;
+  await db.insert(platformSettings)
+    .values({ key: dbKey, value: value.trim(), updatedAt: new Date() })
+    .onConflictDoUpdate({ target: platformSettings.key, set: { value: value.trim(), updatedAt: new Date() } });
+  process.env[key] = value.trim();
+  res.json({ success: true });
+});
+
+router.delete("/credentials/:key", ...adminOnly, async (req, res) => {
+  const key = req.params.key;
+  if (!ALLOWED_CRED_KEYS.has(key)) {
+    res.status(400).json({ error: "Invalid credential key" });
+    return;
+  }
+  const dbKey = `${CRED_PREFIX}${key}`;
+  await db.delete(platformSettings).where(eq(platformSettings.key, dbKey));
+  delete process.env[key];
+  res.json({ success: true });
+});
+
 router.get("/mcp-tools", ...adminOnly, async (_req, res) => {
   const toolsByPlatform = {
     "google_ads": [

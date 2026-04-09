@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ import {
   Users, Activity, Zap, DollarSign, Globe, TrendingUp,
   Trash2, Search, ChevronLeft, ChevronRight, Server, CheckCircle, XCircle, Clock,
   CreditCard, Bell, Settings, Mail, AlertTriangle, Info, CheckCircle2, Send, ToggleLeft, ToggleRight, RotateCcw,
-  Key, ExternalLink, Copy, Link2, ShieldCheck,
+  Key, ExternalLink, Copy, Link2, ShieldCheck, Eye, EyeOff, Save,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -904,53 +904,248 @@ function StatusBadge({ ok, label }: { ok: boolean; label?: string }) {
   );
 }
 
-function CredentialRow({ envVar, set }: { envVar: string; set?: boolean }) {
+function CredentialField({
+  envKey, label, isSaved, isFromEnv, placeholder,
+}: { envKey: string; label?: string; isSaved: boolean; isFromEnv: boolean; placeholder?: string }) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [value, setValue] = useState("");
+  const [show, setShow] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const saveMut = useMutation({
+    mutationFn: () => apiFetch("/api/admin/credentials", {
+      method: "POST",
+      body: JSON.stringify({ key: envKey, value }),
+    }).then((r) => r.json()),
+    onSuccess: () => {
+      toast({ title: `${envKey} saved` });
+      setValue("");
+      qc.invalidateQueries({ queryKey: ["admin", "credentials"] });
+      qc.invalidateQueries({ queryKey: ["admin", "integrations"] });
+    },
+    onError: (e: any) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+  });
+
+  const clearMut = useMutation({
+    mutationFn: () => apiFetch(`/api/admin/credentials/${envKey}`, { method: "DELETE" }).then((r) => r.json()),
+    onSuccess: () => {
+      toast({ title: `${envKey} removed` });
+      qc.invalidateQueries({ queryKey: ["admin", "credentials"] });
+      qc.invalidateQueries({ queryKey: ["admin", "integrations"] });
+    },
+    onError: (e: any) => toast({ title: "Remove failed", description: e.message, variant: "destructive" }),
+  });
+
+  const isSet = isSaved || isFromEnv;
+
   return (
-    <div className="flex items-center justify-between py-1">
-      <code className="text-xs font-mono text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded">{envVar}</code>
-      {set !== undefined && (
-        set ? (
-          <span className="text-xs text-green-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" />Set</span>
+    <div className="space-y-1">
+      <div className="flex items-center justify-between">
+        <code className="text-xs font-mono text-muted-foreground">{label ?? envKey}</code>
+        {isSet ? (
+          <span className="inline-flex items-center gap-1 text-[10px] text-green-600 font-medium">
+            <CheckCircle2 className="w-3 h-3" />{isSaved ? "Saved in app" : "From Replit secrets"}
+          </span>
         ) : (
-          <span className="text-xs text-red-500 flex items-center gap-1"><XCircle className="w-3 h-3" />Missing</span>
-        )
-      )}
+          <span className="text-[10px] text-red-500 font-medium">Not set</span>
+        )}
+      </div>
+      <div className="flex gap-1">
+        <div className="relative flex-1">
+          <input
+            ref={inputRef}
+            type={show ? "text" : "password"}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={isSet ? "Enter new value to update…" : (placeholder ?? `Paste ${envKey} here…`)}
+            className="w-full h-8 text-xs px-2 pr-7 border rounded-md bg-white font-mono focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+          <button
+            type="button"
+            onClick={() => setShow((s) => !s)}
+            className="absolute right-1.5 top-1.5 text-muted-foreground hover:text-foreground"
+          >
+            {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+        <button
+          onClick={() => saveMut.mutate()}
+          disabled={!value.trim() || saveMut.isPending}
+          className="h-8 px-2.5 text-xs bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-40 flex items-center gap-1 shrink-0"
+        >
+          <Save className="w-3 h-3" />Save
+        </button>
+        {isSaved && (
+          <button
+            onClick={() => clearMut.mutate()}
+            disabled={clearMut.isPending}
+            className="h-8 px-2 text-xs border border-red-200 text-red-600 rounded-md hover:bg-red-50 disabled:opacity-40 flex items-center gap-1 shrink-0"
+            title="Remove saved value (falls back to Replit secret if set)"
+          >
+            <Trash2 className="w-3 h-3" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
+interface IntegrationCardProps {
+  title: string;
+  icon: string;
+  configured: boolean;
+  fields: { envKey: string; label?: string; placeholder?: string }[];
+  saved: Record<string, boolean>;
+  fromEnv: Record<string, boolean>;
+  callbackUrls?: { label: string; url: string }[];
+  webhookUrl?: string;
+  note?: string;
+  extraSteps?: string[];
+  consoleUrl?: string;
+  sharedNote?: string;
+}
+
+function IntegrationCard({
+  title, icon, configured, fields, saved, fromEnv,
+  callbackUrls, webhookUrl, note, extraSteps, consoleUrl, sharedNote,
+}: IntegrationCardProps) {
+  return (
+    <Card className={cn("border", configured ? "border-green-200 bg-green-50/20" : "border-gray-200")}>
+      <CardContent className="pt-4 pb-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-base">{icon}</span>
+            <span className="font-medium text-sm">{title}</span>
+          </div>
+          <StatusBadge ok={configured} />
+        </div>
+
+        {sharedNote && (
+          <div className="bg-blue-50 border border-blue-100 rounded p-2 text-xs text-blue-700">
+            <Info className="w-3 h-3 inline mr-1" />{sharedNote}
+          </div>
+        )}
+
+        <div className="space-y-2.5">
+          {fields.map((f) => (
+            <CredentialField
+              key={f.envKey}
+              envKey={f.envKey}
+              label={f.label}
+              placeholder={f.placeholder}
+              isSaved={!!saved[f.envKey]}
+              isFromEnv={!!fromEnv[f.envKey]}
+            />
+          ))}
+        </div>
+
+        {(callbackUrls ?? []).length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">OAuth Callback URLs — add in developer console</p>
+            {callbackUrls!.map((u) => (
+              <div key={u.url} className="flex items-center gap-1 bg-blue-50 border border-blue-100 rounded px-2 py-1.5">
+                <Link2 className="w-3 h-3 text-blue-500 shrink-0" />
+                <span className="text-[10px] text-blue-400 mr-1 shrink-0">{u.label}</span>
+                <code className="text-xs font-mono text-blue-700 break-all flex-1">{u.url}</code>
+                <CopyButton value={u.url} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {webhookUrl && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Webhook URL — add in dashboard</p>
+            <div className="flex items-center gap-1 bg-green-50 border border-green-100 rounded px-2 py-1.5">
+              <Link2 className="w-3 h-3 text-green-600 shrink-0" />
+              <code className="text-xs font-mono text-green-700 break-all flex-1">{webhookUrl}</code>
+              <CopyButton value={webhookUrl} />
+            </div>
+          </div>
+        )}
+
+        {note && (
+          <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs text-amber-800">
+            <Info className="w-3 h-3 inline mr-1" />{note}
+          </div>
+        )}
+
+        {(extraSteps ?? []).length > 0 && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-1">Additional setup steps</p>
+            <ol className="space-y-0.5">
+              {extraSteps!.map((step, i) => (
+                <li key={i} className="text-xs text-muted-foreground flex items-start gap-1.5">
+                  <span className="text-blue-500 font-bold shrink-0">{i + 1}.</span>{step}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {consoleUrl && (
+          <a href={consoleUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
+            <ExternalLink className="w-3 h-3" />Open Developer Console
+          </a>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function IntegrationsTab() {
-  const { data, isLoading } = useQuery({
+  const { data: intData, isLoading: intLoading } = useQuery({
     queryKey: ["admin", "integrations"],
     queryFn: () => apiFetch("/api/admin/integrations").then((r) => r.json()),
   });
+  const { data: credData, isLoading: credLoading } = useQuery({
+    queryKey: ["admin", "credentials"],
+    queryFn: () => apiFetch("/api/admin/credentials").then((r) => r.json()),
+  });
 
-  if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading integration status…</div>;
+  if (intLoading || credLoading) return <div className="text-center py-12 text-muted-foreground">Loading…</div>;
 
-  const d = data ?? {};
-  const sl = d.socialLogin ?? {};
-  const ap = d.adPlatforms ?? {};
-  const pm = d.payments ?? {};
+  const BASE = intData?.baseUrl ?? "";
+  const saved: Record<string, boolean> = credData?.saved ?? {};
+  const fromEnv: Record<string, boolean> = credData?.fromEnv ?? {};
 
-  const socialItems = [
-    { key: "google", icon: "🔵", ...sl.google },
-    { key: "facebook", icon: "📘", ...sl.facebook },
-    { key: "linkedin", icon: "💼", ...sl.linkedin },
-  ];
-  const adItems = [
-    { key: "google_ads", icon: "🟡", ...ap.google_ads },
-    { key: "meta_ads", icon: "🔵", ...ap.meta_ads },
-    { key: "linkedin_ads", icon: "🔷", ...ap.linkedin_ads },
-    { key: "tiktok_ads", icon: "⬛", ...ap.tiktok_ads },
-  ];
-  const payItems = [
-    { key: "stripe", icon: "💳", ...pm.stripe },
-    { key: "razorpay", icon: "🪙", ...pm.razorpay },
-    { key: "paypal", icon: "🅿️", ...pm.paypal },
-  ];
+  const gConfigured = !!(saved.GOOGLE_CLIENT_ID || fromEnv.GOOGLE_CLIENT_ID) && !!(saved.GOOGLE_CLIENT_SECRET || fromEnv.GOOGLE_CLIENT_SECRET);
+  const metaConfigured = !!(saved.META_APP_ID || fromEnv.META_APP_ID) && !!(saved.META_APP_SECRET || fromEnv.META_APP_SECRET);
+  const liConfigured = !!(saved.LINKEDIN_CLIENT_ID || fromEnv.LINKEDIN_CLIENT_ID) && !!(saved.LINKEDIN_CLIENT_SECRET || fromEnv.LINKEDIN_CLIENT_SECRET);
+  const ttConfigured = !!(saved.TIKTOK_APP_ID || fromEnv.TIKTOK_APP_ID) && !!(saved.TIKTOK_APP_SECRET || fromEnv.TIKTOK_APP_SECRET);
+  const stripeConfigured = !!(saved.STRIPE_SECRET_KEY || fromEnv.STRIPE_SECRET_KEY);
+  const rzpConfigured = !!(saved.RAZORPAY_KEY_ID || fromEnv.RAZORPAY_KEY_ID) && !!(saved.RAZORPAY_KEY_SECRET || fromEnv.RAZORPAY_KEY_SECRET);
+  const ppConfigured = !!(saved.PAYPAL_CLIENT_ID || fromEnv.PAYPAL_CLIENT_ID) && !!(saved.PAYPAL_CLIENT_SECRET || fromEnv.PAYPAL_CLIENT_SECRET);
 
   return (
     <div className="space-y-8">
+
+      {/* ── App URL ── */}
+      <div>
+        <div className="flex items-center gap-2 mb-1">
+          <Globe className="w-4 h-4 text-gray-500" />
+          <h2 className="text-base font-semibold">App Configuration</h2>
+        </div>
+        <p className="text-sm text-muted-foreground mb-4">Set your public URL first — it's used to generate correct OAuth callback URLs for all platforms.</p>
+        <Card className="border border-gray-200 max-w-xl">
+          <CardContent className="pt-4 pb-4 space-y-3">
+            <CredentialField
+              envKey="PUBLIC_URL"
+              label="PUBLIC_URL — your app's domain"
+              isSaved={!!saved.PUBLIC_URL}
+              isFromEnv={!!fromEnv.PUBLIC_URL}
+              placeholder="https://your-domain.replit.app"
+            />
+            {BASE && (
+              <p className="text-xs text-muted-foreground">
+                Current value: <code className="bg-muted/50 px-1 rounded">{BASE}</code>
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
       {/* ── Social Login ── */}
       <div>
         <div className="flex items-center gap-2 mb-1">
@@ -958,54 +1153,45 @@ function IntegrationsTab() {
           <h2 className="text-base font-semibold">Social Login OAuth</h2>
         </div>
         <p className="text-sm text-muted-foreground mb-4">
-          Allow users to sign in with their existing accounts instead of creating a password.
-          Add these credentials in the Secrets tab on the left. Set the callback URL in each provider's developer console.
+          Allow users to sign in with Google, Facebook, or LinkedIn. Paste your credentials below — they're saved securely in the database.
         </p>
         <div className="grid md:grid-cols-3 gap-4">
-          {socialItems.map((item) => (
-            <Card key={item.key} className={cn("border", item.configured ? "border-green-200" : "border-gray-200")}>
-              <CardContent className="pt-4 pb-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg">{item.icon}</span>
-                    <span className="font-medium text-sm">{item.name}</span>
-                  </div>
-                  <StatusBadge ok={item.configured} />
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Environment Variables</p>
-                  {(item.envVars ?? []).map((v: string) => (
-                    <CredentialRow key={v} envVar={v} />
-                  ))}
-                </div>
-                {item.callbackUrl && (
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Redirect URI (add to dev console)</p>
-                    <div className="flex items-center gap-1 bg-blue-50 border border-blue-100 rounded px-2 py-1.5">
-                      <Link2 className="w-3 h-3 text-blue-500 shrink-0" />
-                      <code className="text-xs font-mono text-blue-700 break-all flex-1">{item.callbackUrl}</code>
-                      <CopyButton value={item.callbackUrl} />
-                    </div>
-                  </div>
-                )}
-                {item.scopes && (
-                  <div>
-                    <p className="text-xs text-muted-foreground"><span className="font-medium">Scopes:</span> {item.scopes}</p>
-                  </div>
-                )}
-                {item.note && (
-                  <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs text-amber-800">
-                    <Info className="w-3 h-3 inline mr-1" />{item.note}
-                  </div>
-                )}
-                {item.consoleUrl && (
-                  <a href={item.consoleUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
-                    <ExternalLink className="w-3 h-3" />Open Developer Console
-                  </a>
-                )}
-              </CardContent>
-            </Card>
-          ))}
+          <IntegrationCard
+            title="Google" icon="🔵"
+            configured={gConfigured}
+            fields={[
+              { envKey: "GOOGLE_CLIENT_ID", label: "Client ID" },
+              { envKey: "GOOGLE_CLIENT_SECRET", label: "Client Secret" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            callbackUrls={[{ label: "social login", url: `${BASE}/api/auth/social/google/callback` }]}
+            note="Create an OAuth 2.0 Client ID (Web application type) in Google Cloud Console. Enable the People API."
+            consoleUrl="https://console.cloud.google.com/apis/credentials"
+          />
+          <IntegrationCard
+            title="Facebook / Meta" icon="📘"
+            configured={metaConfigured}
+            fields={[
+              { envKey: "META_APP_ID", label: "App ID" },
+              { envKey: "META_APP_SECRET", label: "App Secret" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            callbackUrls={[{ label: "social login", url: `${BASE}/api/auth/social/facebook/callback` }]}
+            note="Create a Meta App (Consumer type). Add Facebook Login product. Set Valid OAuth Redirect URIs."
+            consoleUrl="https://developers.facebook.com/apps"
+          />
+          <IntegrationCard
+            title="LinkedIn" icon="💼"
+            configured={liConfigured}
+            fields={[
+              { envKey: "LINKEDIN_CLIENT_ID", label: "Client ID" },
+              { envKey: "LINKEDIN_CLIENT_SECRET", label: "Client Secret" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            callbackUrls={[{ label: "social login", url: `${BASE}/api/auth/social/linkedin/callback` }]}
+            note="Create a LinkedIn App. Request 'Sign In with LinkedIn using OpenID Connect' product."
+            consoleUrl="https://www.linkedin.com/developers/apps"
+          />
         </div>
       </div>
 
@@ -1015,71 +1201,65 @@ function IntegrationsTab() {
           <Globe className="w-4 h-4 text-purple-600" />
           <h2 className="text-base font-semibold">Ad Platform OAuth</h2>
         </div>
-        <p className="text-sm text-muted-foreground mb-2">
-          Allow users to connect their ad accounts for AI-powered campaign management.
+        <p className="text-sm text-muted-foreground mb-4">
+          Allow users to connect their ad accounts. Google, Meta, and LinkedIn share credentials with Social Login above — you just need to add the extra callback URL and enable the Ads API.
         </p>
-        <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm text-blue-800 mb-4 flex items-start gap-2">
-          <Info className="w-4 h-4 mt-0.5 shrink-0" />
-          <div>
-            <span className="font-medium">Shared credentials:</span> Google Ads, Meta Ads, and LinkedIn Ads reuse the same OAuth app credentials as their Social Login equivalents above.
-            You only need to set those env vars once — but you must add both callback URLs to each developer console, and enable the Ads API scopes separately.
-          </div>
-        </div>
         <div className="grid md:grid-cols-2 gap-4">
-          {adItems.map((item) => (
-            <Card key={item.key} className={cn("border", item.configured ? "border-green-200" : "border-gray-200")}>
-              <CardContent className="pt-4 pb-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">{item.icon}</span>
-                    <span className="font-medium text-sm">{item.name}</span>
-                    {item.sharedWithSocial && (
-                      <span className="text-[10px] bg-blue-100 text-blue-600 border border-blue-200 px-1.5 py-0.5 rounded-full">shared creds</span>
-                    )}
-                  </div>
-                  <StatusBadge ok={item.configured} />
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Environment Variables</p>
-                  {(item.envVars ?? []).map((v: string) => (
-                    <CredentialRow key={v} envVar={v} />
-                  ))}
-                </div>
-                {item.callbackUrl && (
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">OAuth Callback URL</p>
-                    <div className="flex items-center gap-1 bg-blue-50 border border-blue-100 rounded px-2 py-1.5">
-                      <Link2 className="w-3 h-3 text-blue-500 shrink-0" />
-                      <code className="text-xs font-mono text-blue-700 break-all flex-1">{item.callbackUrl}</code>
-                      <CopyButton value={item.callbackUrl} />
-                    </div>
-                  </div>
-                )}
-                {item.note && (
-                  <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs text-amber-800">
-                    <Info className="w-3 h-3 inline mr-1" />{item.note}
-                  </div>
-                )}
-                {(item.extraSteps ?? []).length > 0 && (
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground mb-1">Additional Setup Steps</p>
-                    <ul className="space-y-1">
-                      {(item.extraSteps ?? []).map((step: string, i: number) => (
-                        <li key={i} className="text-xs text-muted-foreground flex items-start gap-1.5">
-                          <span className="text-blue-500 font-bold mt-0.5">{i + 1}.</span>{step}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {item.consoleUrl && (
-                  <a href={item.consoleUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
-                    <ExternalLink className="w-3 h-3" />Open Developer Console
-                  </a>
-                )}
-              </CardContent>
-            </Card>
-          ))}
+          <IntegrationCard
+            title="Google Ads" icon="🟡"
+            configured={gConfigured}
+            fields={[
+              { envKey: "GOOGLE_CLIENT_ID", label: "Client ID (shared with Google Social Login)" },
+              { envKey: "GOOGLE_CLIENT_SECRET", label: "Client Secret (shared)" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            callbackUrls={[{ label: "ads connect", url: `${BASE}/api/oauth/google/callback` }]}
+            note="Same credentials as Google Social Login. Enable 'Google Ads API' in Cloud Console."
+            extraSteps={["Enable 'Google Ads API' in API Library", "Add both callback URLs to Authorized Redirect URIs"]}
+            consoleUrl="https://console.cloud.google.com/apis/credentials"
+            sharedNote="Uses the same GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as Social Login."
+          />
+          <IntegrationCard
+            title="Meta / Facebook Ads" icon="🔵"
+            configured={metaConfigured}
+            fields={[
+              { envKey: "META_APP_ID", label: "App ID (shared with Facebook Social Login)" },
+              { envKey: "META_APP_SECRET", label: "App Secret (shared)" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            callbackUrls={[{ label: "ads connect", url: `${BASE}/api/oauth/meta/callback` }]}
+            note="Add 'Marketing API' product to your Facebook app."
+            extraSteps={["Add 'Marketing API' product to your Facebook app", "Request ads_management and ads_read permissions"]}
+            consoleUrl="https://developers.facebook.com/apps"
+            sharedNote="Uses the same META_APP_ID and META_APP_SECRET as Social Login."
+          />
+          <IntegrationCard
+            title="LinkedIn Ads" icon="🔷"
+            configured={liConfigured}
+            fields={[
+              { envKey: "LINKEDIN_CLIENT_ID", label: "Client ID (shared with LinkedIn Social Login)" },
+              { envKey: "LINKEDIN_CLIENT_SECRET", label: "Client Secret (shared)" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            callbackUrls={[{ label: "ads connect", url: `${BASE}/api/oauth/linkedin/callback` }]}
+            note="Request 'Advertising API' access in LinkedIn app products."
+            extraSteps={["Request 'Advertising API' access in LinkedIn app products", "Add r_ads and rw_ads to OAuth scopes"]}
+            consoleUrl="https://www.linkedin.com/developers/apps"
+            sharedNote="Uses the same LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET as Social Login."
+          />
+          <IntegrationCard
+            title="TikTok Ads" icon="⬛"
+            configured={ttConfigured}
+            fields={[
+              { envKey: "TIKTOK_APP_ID", label: "App ID" },
+              { envKey: "TIKTOK_APP_SECRET", label: "App Secret" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            callbackUrls={[{ label: "ads connect", url: `${BASE}/api/oauth/tiktok/callback` }]}
+            note="Register a TikTok for Business app. Apply for Marketing API access."
+            extraSteps={["Apply for TikTok Marketing API access (may take a few days)", "Add redirect URL in TikTok Business Center app settings"]}
+            consoleUrl="https://business.tiktok.com/"
+          />
         </div>
       </div>
 
@@ -1090,71 +1270,50 @@ function IntegrationsTab() {
           <h2 className="text-base font-semibold">Payment Providers</h2>
         </div>
         <p className="text-sm text-muted-foreground mb-4">
-          Configure at least one payment provider to accept subscriptions. You can enable multiple — users will see the active one on the billing page.
-          Add credentials to the Secrets tab, then set up a webhook pointing to the URL below in each provider's dashboard.
+          Configure at least one payment provider to accept subscriptions. Copy the webhook URL into each provider's dashboard.
         </p>
         <div className="grid md:grid-cols-3 gap-4">
-          {payItems.map((item) => (
-            <Card key={item.key} className={cn("border", item.configured ? "border-green-200" : "border-gray-200")}>
-              <CardContent className="pt-4 pb-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg">{item.icon}</span>
-                    <span className="font-medium text-sm">{item.name}</span>
-                  </div>
-                  <StatusBadge ok={item.configured} />
-                </div>
-                <div className="flex gap-2">
-                  <StatusBadge ok={item.configured} label="API Keys" />
-                  <StatusBadge ok={item.webhookConfigured} label="Webhook" />
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Environment Variables</p>
-                  {(item.envVars ?? []).map((v: string) => (
-                    <CredentialRow key={v} envVar={v} />
-                  ))}
-                  {item.priceIds && (
-                    <>
-                      <div className="border-t pt-2 mt-1">
-                        <p className="text-xs font-medium text-muted-foreground mb-1">Plan Price IDs</p>
-                        {Object.entries(item.priceIds as Record<string, boolean>).map(([plan, set]) => (
-                          <div key={plan} className="flex items-center justify-between py-0.5">
-                            <code className="text-xs font-mono text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded">
-                              STRIPE_{plan.toUpperCase()}_PRICE_ID
-                            </code>
-                            <StatusBadge ok={set} label={set ? "Set" : "Missing"} />
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-                {item.webhookUrl && (
-                  <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Webhook URL (add in dashboard)</p>
-                    <div className="flex items-center gap-1 bg-green-50 border border-green-100 rounded px-2 py-1.5">
-                      <Link2 className="w-3 h-3 text-green-600 shrink-0" />
-                      <code className="text-xs font-mono text-green-700 break-all flex-1">{item.webhookUrl}</code>
-                      <CopyButton value={item.webhookUrl} />
-                    </div>
-                  </div>
-                )}
-                {item.modes && (
-                  <p className="text-xs text-muted-foreground"><span className="font-medium">Test vs Live:</span> {item.modes}</p>
-                )}
-                {item.note && (
-                  <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs text-amber-800">
-                    <Info className="w-3 h-3 inline mr-1" />{item.note}
-                  </div>
-                )}
-                {item.consoleUrl && (
-                  <a href={item.consoleUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
-                    <ExternalLink className="w-3 h-3" />Open Dashboard
-                  </a>
-                )}
-              </CardContent>
-            </Card>
-          ))}
+          <IntegrationCard
+            title="Stripe" icon="💳"
+            configured={stripeConfigured}
+            fields={[
+              { envKey: "STRIPE_SECRET_KEY", label: "Secret Key (sk_live_… or sk_test_…)" },
+              { envKey: "STRIPE_WEBHOOK_SECRET", label: "Webhook Secret (whsec_…)" },
+              { envKey: "STRIPE_PLUS_PRICE_ID", label: "Plus Plan Price ID (price_…)" },
+              { envKey: "STRIPE_PRO_PRICE_ID", label: "Pro Plan Price ID (price_…)" },
+              { envKey: "STRIPE_MAX_PRICE_ID", label: "Max Plan Price ID (price_…)" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            webhookUrl={`${BASE}/api/payments/stripe/webhook`}
+            note="Get Secret Key from Stripe Dashboard → Developers → API Keys. Create recurring Products/Prices for each plan and copy the price_xxx IDs."
+            consoleUrl="https://dashboard.stripe.com"
+          />
+          <IntegrationCard
+            title="Razorpay" icon="🪙"
+            configured={rzpConfigured}
+            fields={[
+              { envKey: "RAZORPAY_KEY_ID", label: "Key ID (rzp_live_… or rzp_test_…)" },
+              { envKey: "RAZORPAY_KEY_SECRET", label: "Key Secret" },
+              { envKey: "RAZORPAY_WEBHOOK_SECRET", label: "Webhook Secret" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            webhookUrl={`${BASE}/api/payments/razorpay/webhook`}
+            note="Recommended for Indian market (UPI, cards, net banking). Get credentials from Razorpay Dashboard → Settings → API Keys."
+            consoleUrl="https://dashboard.razorpay.com"
+          />
+          <IntegrationCard
+            title="PayPal" icon="🅿️"
+            configured={ppConfigured}
+            fields={[
+              { envKey: "PAYPAL_CLIENT_ID", label: "Client ID" },
+              { envKey: "PAYPAL_CLIENT_SECRET", label: "Client Secret" },
+              { envKey: "PAYPAL_WEBHOOK_ID", label: "Webhook ID" },
+            ]}
+            saved={saved} fromEnv={fromEnv}
+            webhookUrl={`${BASE}/api/payments/paypal/webhook`}
+            note="Create an app at PayPal Developer Console. Use Sandbox credentials for testing, Live for production."
+            consoleUrl="https://developer.paypal.com/dashboard"
+          />
         </div>
       </div>
     </div>
