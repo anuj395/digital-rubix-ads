@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { createHash, randomBytes } from "crypto";
 import { db } from "@workspace/db";
-import { apiKeys, users } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { apiKeys, users, oauthCodes } from "@workspace/db";
+import { eq, and, lt } from "drizzle-orm";
 import { logger } from "../lib/logger.js";
 
 const router = Router();
@@ -10,23 +10,6 @@ const router = Router();
 function getBase() {
   return (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
 }
-
-// ── In-memory auth code store (expires in 10 minutes) ──────────────────────
-interface AuthCode {
-  userId: string;
-  codeChallenge: string;
-  codeChallengeMethod: string;
-  redirectUri: string;
-  clientId: string;
-  expiresAt: Date;
-}
-const authCodeStore = new Map<string, AuthCode>();
-setInterval(() => {
-  const now = new Date();
-  for (const [k, v] of authCodeStore) {
-    if (v.expiresAt <= now) authCodeStore.delete(k);
-  }
-}, 5 * 60 * 1000);
 
 // ── OAuth Authorization Server Metadata (RFC 8414) ─────────────────────────
 router.get("/.well-known/oauth-authorization-server", (_req, res) => {
@@ -76,7 +59,6 @@ function oauthProtectedResourceResponse(_req: any, res: any) {
   });
 }
 router.get("/.well-known/oauth-protected-resource", oauthProtectedResourceResponse);
-// Also handle path-specific URLs like /.well-known/oauth-protected-resource/mcp/sse
 router.get(/^\/\.well-known\/oauth-protected-resource\//, oauthProtectedResourceResponse);
 
 // ── GET /authorize ──────────────────────────────────────────────────────────
@@ -118,21 +100,27 @@ router.get("/authorize", async (req, res) => {
     return;
   }
 
+  // Clean up old expired codes for this user
+  await db.delete(oauthCodes).where(lt(oauthCodes.expiresAt, new Date()));
+
   const code = randomBytes(32).toString("hex");
-  authCodeStore.set(code, {
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+  await db.insert(oauthCodes).values({
+    code,
     userId,
+    clientId: client_id ?? "",
+    redirectUri: redirect_uri,
     codeChallenge: code_challenge ?? "",
     codeChallengeMethod: code_challenge_method ?? "S256",
-    redirectUri: redirect_uri,
-    clientId: client_id ?? "",
-    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    expiresAt,
   });
 
   const callbackUrl = new URL(redirect_uri);
   callbackUrl.searchParams.set("code", code);
   if (state) callbackUrl.searchParams.set("state", state);
 
-  logger.info({ userId, clientId: client_id }, "OAuth: issued authorization code");
+  logger.info({ userId, clientId: client_id }, "OAuth: issued authorization code (DB)");
   res.redirect(callbackUrl.toString());
 });
 
@@ -140,77 +128,88 @@ router.get("/authorize", async (req, res) => {
 router.post("/token", async (req, res) => {
   const { grant_type, code, redirect_uri, code_verifier } = req.body as Record<string, string>;
 
+  logger.info({ grant_type, hasCode: !!code, redirect_uri, hasVerifier: !!code_verifier }, "OAuth: token request received");
+
   if (grant_type !== "authorization_code") {
+    logger.warn({ grant_type }, "OAuth: token rejected - wrong grant_type");
     res.status(400).json({ error: "unsupported_grant_type" });
     return;
   }
   if (!code) {
+    logger.warn("OAuth: token rejected - missing code");
     res.status(400).json({ error: "missing_code" });
     return;
   }
 
-  const codeData = authCodeStore.get(code);
-  if (!codeData || codeData.expiresAt <= new Date()) {
-    authCodeStore.delete(code);
+  const [codeRow] = await db.select()
+    .from(oauthCodes)
+    .where(eq(oauthCodes.code, code))
+    .limit(1);
+
+  if (!codeRow || codeRow.expiresAt <= new Date()) {
+    if (codeRow) await db.delete(oauthCodes).where(eq(oauthCodes.code, code));
+    logger.warn({ codeFound: !!codeRow }, "OAuth: token rejected - code not found or expired");
     res.status(400).json({ error: "invalid_grant", error_description: "Code expired or not found" });
     return;
   }
 
-  if (redirect_uri && redirect_uri !== codeData.redirectUri) {
+  if (redirect_uri && redirect_uri !== codeRow.redirectUri) {
+    logger.warn({ sent: redirect_uri, stored: codeRow.redirectUri }, "OAuth: token rejected - redirect_uri mismatch");
     res.status(400).json({ error: "invalid_grant", error_description: "redirect_uri mismatch" });
     return;
   }
 
   // Verify PKCE
-  if (codeData.codeChallenge) {
+  if (codeRow.codeChallenge) {
     if (!code_verifier) {
+      logger.warn("OAuth: token rejected - code_verifier required but missing");
       res.status(400).json({ error: "invalid_grant", error_description: "code_verifier required" });
       return;
     }
-    if (codeData.codeChallengeMethod === "S256") {
+    if (codeRow.codeChallengeMethod === "S256") {
       const expected = createHash("sha256").update(code_verifier).digest("base64url");
-      if (expected !== codeData.codeChallenge) {
+      const storedNoPad = codeRow.codeChallenge.replace(/=/g, "");
+      if (expected !== codeRow.codeChallenge && expected !== storedNoPad) {
+        logger.warn({ expected, stored: codeRow.codeChallenge }, "OAuth: token rejected - PKCE S256 mismatch");
         res.status(400).json({ error: "invalid_grant", error_description: "code_verifier mismatch" });
         return;
       }
     } else {
-      if (code_verifier !== codeData.codeChallenge) {
+      if (code_verifier !== codeRow.codeChallenge) {
+        logger.warn({ method: codeRow.codeChallengeMethod }, "OAuth: token rejected - PKCE plain mismatch");
         res.status(400).json({ error: "invalid_grant", error_description: "code_verifier mismatch" });
         return;
       }
     }
   }
 
-  authCodeStore.delete(code);
+  // Delete the code — one-time use
+  await db.delete(oauthCodes).where(eq(oauthCodes.code, code));
 
   // Get or create an API key for this user
-  const [existingKey] = await db.select({ id: apiKeys.id, keyHash: apiKeys.keyHash, keyPrefix: apiKeys.keyPrefix })
+  const [existingKey] = await db.select({ id: apiKeys.id })
     .from(apiKeys)
-    .where(and(eq(apiKeys.userId, codeData.userId), eq(apiKeys.name, "Claude MCP")))
+    .where(and(eq(apiKeys.userId, codeRow.userId), eq(apiKeys.name, "Claude MCP")))
     .limit(1);
 
-  let rawKey: string;
+  const rawKey = `drx_${randomBytes(24).toString("hex")}`;
+  const keyHash = createHash("sha256").update(rawKey).digest("hex");
+  const keyPrefix = rawKey.slice(0, 12);
+
   if (existingKey) {
-    // Regenerate key (we can't recover the old one from hash, so create new)
-    rawKey = `drx_${randomBytes(24).toString("hex")}`;
-    const keyHash = createHash("sha256").update(rawKey).digest("hex");
-    const keyPrefix = rawKey.slice(0, 12);
     await db.update(apiKeys)
       .set({ keyHash, keyPrefix, lastUsedAt: new Date() })
       .where(eq(apiKeys.id, existingKey.id));
   } else {
-    rawKey = `drx_${randomBytes(24).toString("hex")}`;
-    const keyHash = createHash("sha256").update(rawKey).digest("hex");
-    const keyPrefix = rawKey.slice(0, 12);
     await db.insert(apiKeys).values({
-      userId: codeData.userId,
+      userId: codeRow.userId,
       keyHash,
       keyPrefix,
       name: "Claude MCP",
     });
   }
 
-  logger.info({ userId: codeData.userId }, "OAuth: issued access token for Claude MCP");
+  logger.info({ userId: codeRow.userId }, "OAuth: issued access token for Claude MCP");
 
   res.json({
     access_token: rawKey,
