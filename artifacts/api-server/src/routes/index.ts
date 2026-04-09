@@ -1,6 +1,7 @@
 import { Router } from "express";
 import healthRouter from "./health.js";
 import authRouter from "./auth.js";
+import authSocialRouter from "./auth-social.js";
 import userRouter from "./user.js";
 import adminRouter from "./admin.js";
 import googleOAuthRouter from "./oauth/google.js";
@@ -12,6 +13,7 @@ const router = Router();
 
 router.use(healthRouter);
 router.use("/auth", authRouter);
+router.use("/auth/social", authSocialRouter);
 router.use("/user", userRouter);
 router.use("/admin", adminRouter);
 router.use("/oauth/google", googleOAuthRouter);
