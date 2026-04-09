@@ -1,3 +1,4 @@
+import { withRetry, formatApiError } from "../../utils/retry.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { db } from "@workspace/db";
@@ -13,17 +14,19 @@ async function getLinkedInAccount(userId: string) {
 }
 
 async function callLinkedInApi(accessToken: string, path: string, method = "GET", body?: object) {
-  const res = await fetch(`https://api.linkedin.com/v2/${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      "X-Restli-Protocol-Version": "2.0.0",
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(`LinkedIn API error ${res.status}: ${await res.text()}`);
-  return res.json() as Promise<any>;
+  return withRetry(async () => {
+    const res = await fetch(`https://api.linkedin.com/v2/${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        "X-Restli-Protocol-Version": "2.0.0",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) throw new Error(`LinkedIn API error ${res.status}: ${await res.text()}`);
+    return res.json() as Promise<any>;
+  }, { maxAttempts: 3, initialDelayMs: 1000 });
 }
 
 function noAccount() {
@@ -47,7 +50,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callLinkedInApi(account.accessToken, url);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.elements ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -71,7 +74,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callLinkedInApi(account.accessToken, url);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.elements ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -89,7 +92,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} paused.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -114,7 +117,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         await callLinkedInApi(account.accessToken, `adCampaigns/${campaignId}`, "POST", { patch: { $set: updates } });
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} updated.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -158,7 +161,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         const campaignId = data.id ?? data.headers?.["x-linkedin-id"];
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, message: `LinkedIn campaign "${name}" created. Use linkedin_create_creative and linkedin_set_targeting next.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -204,7 +207,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         const creativeId = data.id;
         return { content: [{ type: "text" as const, text: JSON.stringify({ creative_id: creativeId, message: `LinkedIn creative created for campaign ${campaignId}.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -244,7 +247,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         if (!uploadRes.ok) throw new Error(`LinkedIn upload failed: ${uploadRes.status}`);
         return { content: [{ type: "text" as const, text: JSON.stringify({ media_asset_urn: assetUrn, message: `Image uploaded to LinkedIn. Use this URN in linkedin_create_creative.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -284,7 +287,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callLinkedInApi(account.accessToken, "leadGenerationForms", "POST", body);
         return { content: [{ type: "text" as const, text: JSON.stringify({ form_id: data.id, message: `Lead gen form "${name}" created. Use form_id as destination in creatives.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -302,7 +305,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callLinkedInApi(account.accessToken, `adCreatives?q=search&search.campaign.values[0]=urn:li:sponsoredCampaign:${campaignId}&count=50`);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.elements ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -333,7 +336,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: `Targeting updated for campaign ${campaignId}.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );
@@ -360,7 +363,7 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
         const results = (data.elements ?? []).map((e: any) => ({ urn: e.urn, name: e.name }));
         return { content: [{ type: "text" as const, text: JSON.stringify(results, null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
       }
     }
   );

@@ -1,3 +1,4 @@
+import { withRetry, formatApiError } from "../../utils/retry.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { db } from "@workspace/db";
@@ -13,15 +14,17 @@ async function getTikTokAccount(userId: string) {
 }
 
 async function callTikTokApi(accessToken: string, path: string, method = "GET", body?: object) {
-  const res = await fetch(`https://business-api.tiktok.com/open_api/v1.3/${path}`, {
-    method,
-    headers: { "Access-Token": accessToken, "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(`TikTok API error ${res.status}: ${await res.text()}`);
-  const data = await res.json() as any;
-  if (data.code !== 0) throw new Error(`TikTok API: ${data.message}`);
-  return data.data;
+  return withRetry(async () => {
+    const res = await fetch(`https://business-api.tiktok.com/open_api/v1.3/${path}`, {
+      method,
+      headers: { "Access-Token": accessToken, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) throw new Error(`TikTok API error ${res.status}: ${await res.text()}`);
+    const data = await res.json() as any;
+    if (data.code !== 0) throw new Error(`TikTok API: ${data.message}`);
+    return data.data;
+  }, { maxAttempts: 3, initialDelayMs: 1000 });
 }
 
 function noAccount() {
@@ -45,7 +48,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callTikTokApi(account.accessToken, `campaign/get/?${qs.toString()}`);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.list ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -75,7 +78,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callTikTokApi(account.accessToken, "report/integrated/get/", "POST", body);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.list ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -98,7 +101,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} paused.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -121,7 +124,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} enabled.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -145,7 +148,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         await callTikTokApi(account.accessToken, "campaign/update/", "POST", body);
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} updated.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -166,7 +169,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callTikTokApi(account.accessToken, `adgroup/get/?${qs.toString()}`);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.list ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -196,7 +199,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: data.campaign_id, message: `TikTok campaign "${campaignName}" created. Use tiktok_create_ad_group next.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -242,7 +245,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callTikTokApi(account.accessToken, "adgroup/create/", "POST", body);
         return { content: [{ type: "text" as const, text: JSON.stringify({ ad_group_id: data.adgroup_id, message: `Ad group "${adGroupName}" created. Use tiktok_create_ad next.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -281,7 +284,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callTikTokApi(account.accessToken, "ad/create/", "POST", body);
         return { content: [{ type: "text" as const, text: JSON.stringify({ ad_id: data.ad_id, message: `TikTok ad "${adName}" created. Enable the ad group and campaign when ready to go live.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -315,7 +318,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
           return { content: [{ type: "text" as const, text: JSON.stringify({ image_id: data.image_id, image_url: data.image_url, message: `Image "${name}" uploaded. Use image_id in tiktok_create_ad.` }) }] };
         }
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );
@@ -343,7 +346,7 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
         }));
         return { content: [{ type: "text" as const, text: JSON.stringify(results, null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
       }
     }
   );

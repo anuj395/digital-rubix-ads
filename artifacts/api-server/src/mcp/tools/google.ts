@@ -1,3 +1,4 @@
+import { withRetry, formatApiError } from "../../utils/retry.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { db } from "@workspace/db";
@@ -13,20 +14,22 @@ async function getGoogleAccount(userId: string) {
 }
 
 async function callGoogleApi(accessToken: string, path: string, method = "GET", body?: object) {
-  const res = await fetch(`https://googleads.googleapis.com/v17/${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      "developer-token": process.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? "",
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Google Ads API error ${res.status}: ${err}`);
-  }
-  return res.json() as Promise<unknown>;
+  return withRetry(async () => {
+    const res = await fetch(`https://googleads.googleapis.com/v17/${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        "developer-token": process.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? "",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Google Ads API error ${res.status}: ${err}`);
+    }
+    return res.json() as Promise<unknown>;
+  }, { maxAttempts: 3, initialDelayMs: 1000 });
 }
 
 function noAccount() {
@@ -61,7 +64,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         }));
         return { content: [{ type: "text" as const, text: JSON.stringify(campaigns, null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -83,7 +86,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} paused successfully.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -105,7 +108,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} enabled successfully.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -129,7 +132,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: `Budget updated to $${dailyBudgetUsd}/day.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -160,7 +163,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         }));
         return { content: [{ type: "text" as const, text: JSON.stringify(results, null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -190,7 +193,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         }));
         return { content: [{ type: "text" as const, text: JSON.stringify(keywords, null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -248,7 +251,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const campaignId = campaignResourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, resource_name: campaignResourceName, budget_resource_name: budgetResourceName, status: "PAUSED", message: `Search campaign "${campaignName}" created. Use google_create_ad_group next.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -283,7 +286,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const campaignId = campaignData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, message: `Display campaign "${campaignName}" created successfully.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -332,7 +335,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const assetGroupId = assetGroupData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, asset_group_id: assetGroupId, message: `Performance Max campaign "${campaignName}" created. The campaign will start serving once approved.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -358,7 +361,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const adGroupId = data.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ ad_group_id: adGroupId, resource_name: data.results?.[0]?.resourceName, message: `Ad group "${adGroupName}" created. Use google_add_keywords and google_create_rsa next.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -397,7 +400,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const adId = data.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ ad_id: adId, message: `Responsive Search Ad created in ad group ${adGroupId}.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -431,7 +434,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const criterionIds = (data.results ?? []).map((r: any) => r.resourceName?.split("~").pop());
         return { content: [{ type: "text" as const, text: JSON.stringify({ criterion_ids: criterionIds, count: criterionIds.length, message: `${criterionIds.length} keyword(s) added to ad group ${adGroupId}.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -462,7 +465,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const assetResourceName = data.results?.[0]?.resourceName;
         return { content: [{ type: "text" as const, text: JSON.stringify({ asset_resource_name: assetResourceName, message: `Image asset "${assetName}" uploaded. Use this resource name in google_create_pmax_campaign.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -487,7 +490,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const audienceId = data.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ audience_id: audienceId, resource_name: data.results?.[0]?.resourceName }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -517,7 +520,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const criterionIds = (data.results ?? []).map((r: any) => r.resourceName);
         return { content: [{ type: "text" as const, text: JSON.stringify({ criterion_ids: criterionIds, message: `${locations.length} location target(s) set on campaign ${campaignId}.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -555,7 +558,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignCriteria:mutate`, "POST", { operations });
         return { content: [{ type: "text" as const, text: `Device bid adjustments applied to campaign ${campaignId}.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -591,7 +594,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         }));
         return { content: [{ type: "text" as const, text: JSON.stringify(ideas, null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -621,7 +624,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         }));
         return { content: [{ type: "text" as const, text: JSON.stringify(adGroups, null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -663,7 +666,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         }
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} updated successfully.` }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );
@@ -697,7 +700,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const newCampaignId = newCampaignData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ new_campaign_id: newCampaignId, message: `Campaign duplicated as "${newName}" (ID: ${newCampaignId}). Campaign is PAUSED — enable when ready.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
       }
     }
   );

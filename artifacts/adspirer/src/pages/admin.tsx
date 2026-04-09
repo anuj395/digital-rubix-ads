@@ -1386,8 +1386,8 @@ function IntegrationsTab() {
               { envKey: "STRIPE_MAX_PRICE_ID", label: "Max Plan Price ID (price_…)" },
             ]}
             saved={saved} fromEnv={fromEnv}
-            webhookUrl={`${BASE}/api/payments/stripe/webhook`}
-            note="Get Secret Key from Stripe Dashboard → Developers → API Keys. Create recurring Products/Prices for each plan and copy the price_xxx IDs."
+            webhookUrl={`${BASE}/api/payments/webhook`}
+            note="Get Secret Key from Stripe Dashboard → Developers → API Keys. Create recurring Products/Prices for each plan and copy the price_xxx IDs. Register the webhook URL above in Stripe Dashboard → Developers → Webhooks (listen for: checkout.session.completed, customer.subscription.updated, customer.subscription.deleted)."
             consoleUrl="https://dashboard.stripe.com"
           />
           <IntegrationCard

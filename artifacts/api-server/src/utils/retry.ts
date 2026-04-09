@@ -1,0 +1,81 @@
+export interface RetryOptions {
+  maxAttempts?: number;
+  initialDelayMs?: number;
+  maxDelayMs?: number;
+  retryOn?: (err: Error) => boolean;
+}
+
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  opts: RetryOptions = {},
+): Promise<T> {
+  const { maxAttempts = 3, initialDelayMs = 500, maxDelayMs = 5000, retryOn } = opts;
+
+  const isRetryable = retryOn ?? ((err: Error) => {
+    const msg = err.message.toLowerCase();
+    return (
+      msg.includes("rate limit") ||
+      msg.includes("429") ||
+      msg.includes("503") ||
+      msg.includes("timeout") ||
+      msg.includes("network") ||
+      msg.includes("econnreset") ||
+      msg.includes("enotfound")
+    );
+  });
+
+  let lastErr: Error = new Error("Unknown error");
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err: any) {
+      lastErr = err instanceof Error ? err : new Error(String(err));
+      if (attempt === maxAttempts || !isRetryable(lastErr)) {
+        throw lastErr;
+      }
+      const delay = Math.min(initialDelayMs * Math.pow(2, attempt - 1), maxDelayMs);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  throw lastErr;
+}
+
+export function mcpError(message: string, hint?: string): { content: Array<{ type: "text"; text: string }>; isError: true } {
+  const parts = [message];
+  if (hint) parts.push(`\nHint: ${hint}`);
+  return {
+    content: [{ type: "text" as const, text: parts.join("") }],
+    isError: true,
+  };
+}
+
+export function mcpSuccess(data: unknown, summary?: string): { content: Array<{ type: "text"; text: string }> } {
+  const text = summary ? `${summary}\n\n${JSON.stringify(data, null, 2)}` : JSON.stringify(data, null, 2);
+  return {
+    content: [{ type: "text" as const, text }],
+  };
+}
+
+export function formatApiError(platform: string, err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+
+  if (msg.includes("401") || msg.includes("Unauthorized") || msg.includes("invalid_token")) {
+    return `${platform} API authentication failed. The OAuth token may have expired. Please reconnect your ${platform} account in the Digital Rubix dashboard.`;
+  }
+  if (msg.includes("403") || msg.includes("Forbidden") || msg.includes("permission")) {
+    return `${platform} API access denied. Check that your account has the required permissions for this operation.`;
+  }
+  if (msg.includes("429") || msg.includes("rate limit") || msg.includes("Rate limit")) {
+    return `${platform} API rate limit exceeded. Wait a few seconds and try again.`;
+  }
+  if (msg.includes("404") || msg.includes("not found") || msg.includes("Not Found")) {
+    return `${platform} API: Resource not found. Check that the IDs you provided are correct.`;
+  }
+  if (msg.includes("400") || msg.includes("Bad Request") || msg.includes("invalid")) {
+    return `${platform} API validation error: ${msg}. Please check the parameters and try again.`;
+  }
+  if (msg.includes("503") || msg.includes("Service Unavailable") || msg.includes("unavailable")) {
+    return `${platform} API is temporarily unavailable. Try again in a moment.`;
+  }
+  return `${platform} API error: ${msg}`;
+}

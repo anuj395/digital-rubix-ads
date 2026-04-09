@@ -1,3 +1,4 @@
+import { withRetry, formatApiError } from "../../utils/retry.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { db } from "@workspace/db";
@@ -13,23 +14,27 @@ async function getMetaAccount(userId: string) {
 }
 
 async function callMetaApi(accessToken: string, path: string, params?: Record<string, string>) {
-  const url = new URL(`https://graph.facebook.com/v21.0/${path}`);
-  url.searchParams.set("access_token", accessToken);
-  if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-  const res = await fetch(url.toString());
-  if (!res.ok) throw new Error(`Meta API error ${res.status}: ${await res.text()}`);
-  return res.json() as Promise<any>;
+  return withRetry(async () => {
+    const url = new URL(`https://graph.facebook.com/v21.0/${path}`);
+    url.searchParams.set("access_token", accessToken);
+    if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+    const res = await fetch(url.toString());
+    if (!res.ok) throw new Error(`Meta API error ${res.status}: ${await res.text()}`);
+    return res.json() as Promise<any>;
+  }, { maxAttempts: 3, initialDelayMs: 1000 });
 }
 
 async function postMetaApi(accessToken: string, path: string, body: Record<string, any>) {
-  const res = await fetch(`https://graph.facebook.com/v21.0/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, access_token: accessToken }),
-  });
-  const data: any = await res.json();
-  if (data.error) throw new Error(`Meta API error: ${data.error.message}`);
-  return data;
+  return withRetry(async () => {
+    const res = await fetch(`https://graph.facebook.com/v21.0/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, access_token: accessToken }),
+    });
+    const data: any = await res.json();
+    if (data.error) throw new Error(`Meta API error: ${data.error.message}`);
+    return data;
+  }, { maxAttempts: 3, initialDelayMs: 1000 });
 }
 
 function noAccount() {
@@ -54,7 +59,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callMetaApi(account.accessToken, `${accountId}/campaigns`, params);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -82,7 +87,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callMetaApi(account.accessToken, `${objectId}/insights`, params);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -98,7 +103,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await postMetaApi(account.accessToken, campaignId, { status: "PAUSED" });
         return { content: [{ type: "text" as const, text: data.success ? `Campaign ${campaignId} paused.` : JSON.stringify(data) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -114,7 +119,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await postMetaApi(account.accessToken, campaignId, { status: "ACTIVE" });
         return { content: [{ type: "text" as const, text: data.success ? `Campaign ${campaignId} enabled.` : JSON.stringify(data) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -138,7 +143,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await postMetaApi(account.accessToken, `${accountId}/campaigns`, body);
         return { content: [{ type: "text" as const, text: data.id ? JSON.stringify({ campaign_id: data.id, message: `Campaign "${name}" created. Next: use meta_create_ad_set to define audience and budget.` }) : JSON.stringify(data) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -160,7 +165,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -219,7 +224,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await postMetaApi(account.accessToken, `${accountId}/adsets`, body);
         return { content: [{ type: "text" as const, text: JSON.stringify({ ad_set_id: data.id, message: `Ad set "${name}" created. Next: use meta_create_ad_creative to build the visual.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -267,7 +272,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await postMetaApi(account.accessToken, `${accountId}/adcreatives`, { name, object_story_spec: objectStorySpec });
         return { content: [{ type: "text" as const, text: JSON.stringify({ creative_id: data.id, message: `Creative "${name}" created. Next: use meta_create_ad to pair this with an ad set.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -294,7 +299,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: JSON.stringify({ ad_id: data.id, message: `Ad "${name}" created and is now in Facebook review. Campaign ID will go live after approval (usually within 24 hours).` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -338,7 +343,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
           return { content: [{ type: "text" as const, text: JSON.stringify({ video_id: data.id, message: `Video "${name}" upload initiated. Use this video_id in meta_create_ad_creative.` }) }] };
         }
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -361,7 +366,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callMetaApi(account.accessToken, `${accountId}/customaudiences`, params);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -402,7 +407,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         });
         return { content: [{ type: "text" as const, text: JSON.stringify({ audience_id: data.id, message: `Custom audience "${name}" created. It will start populating within 24 hours.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -432,7 +437,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await postMetaApi(account.accessToken, adSetId, updates);
         return { content: [{ type: "text" as const, text: JSON.stringify({ success: data.success, message: `Ad set ${adSetId} updated.` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -456,7 +461,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const data = await callMetaApi(account.accessToken, endpoint, params);
         return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -484,7 +489,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const newId = data.copied_campaign_id ?? data.copied_adset_id ?? data.copied_ad_id;
         return { content: [{ type: "text" as const, text: JSON.stringify({ new_object_id: newId, message: `${objectType} duplicated successfully. New ID: ${newId}` }) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
@@ -506,7 +511,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
         const pages = await callMetaApi(account.accessToken, "me/accounts", { fields: "id,name" });
         return { content: [{ type: "text" as const, text: JSON.stringify({ account_id: data.id, name: data.name, currency: data.currency, timezone: data.timezone_name, account_status: data.account_status, pixels: pixels.data ?? [], pages: pages.data ?? [], funding_source: data.funding_source_details }, null, 2) }] };
       } catch (e: any) {
-        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
       }
     }
   );
