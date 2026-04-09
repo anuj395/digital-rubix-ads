@@ -35,11 +35,30 @@ router.get("/.well-known/oauth-authorization-server", (_req, res) => {
     issuer: base,
     authorization_endpoint: `${base}/authorize`,
     token_endpoint: `${base}/token`,
+    registration_endpoint: `${base}/register`,
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code"],
     code_challenge_methods_supported: ["S256", "plain"],
     token_endpoint_auth_methods_supported: ["none"],
     scopes_supported: ["mcp"],
+  });
+});
+
+// ── Dynamic Client Registration (RFC 7591) ───────────────────────────────────
+// Required by MCP spec 2025-03-26 — Claude registers itself before starting OAuth
+router.post("/register", (req, res) => {
+  const { client_name, redirect_uris, grant_types, response_types, token_endpoint_auth_method } = req.body ?? {};
+  const client_id = randomBytes(16).toString("hex");
+  logger.info({ client_name, redirect_uris }, "OAuth: dynamic client registration");
+  res.status(201).json({
+    client_id,
+    client_name: client_name ?? "MCP Client",
+    redirect_uris: redirect_uris ?? [],
+    grant_types: grant_types ?? ["authorization_code"],
+    response_types: response_types ?? ["code"],
+    token_endpoint_auth_method: token_endpoint_auth_method ?? "none",
+    client_id_issued_at: Math.floor(Date.now() / 1000),
+    client_secret_expires_at: 0,
   });
 });
 
