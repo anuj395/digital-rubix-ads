@@ -3,9 +3,15 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
+import { fileURLToPath } from "url";
+import path from "path";
+import fs from "fs";
 import router from "./routes/index.js";
 import { logger } from "./lib/logger.js";
 import { handleMcpSse, handleMcpMessage } from "./mcp/server.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const PgSession = connectPgSimple(session);
 
@@ -52,5 +58,15 @@ app.use("/api", router);
 
 app.get("/mcp/sse", (req, res) => { handleMcpSse(req, res); });
 app.post("/mcp/message", (req, res) => { handleMcpMessage(req, res); });
+
+if (process.env.NODE_ENV === "production") {
+  const staticDir = path.join(__dirname, "public");
+  if (fs.existsSync(staticDir)) {
+    app.use(express.static(staticDir));
+    app.get("*", (_req, res) => {
+      res.sendFile(path.join(staticDir, "index.html"));
+    });
+  }
+}
 
 export default app;
