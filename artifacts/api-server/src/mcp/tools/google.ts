@@ -376,8 +376,8 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
 
         const bidStrategy: Record<string, any> = {};
         if (biddingStrategy === "MAXIMIZE_CONVERSIONS") bidStrategy.maximizeConversions = {};
-        else if (biddingStrategy === "MAXIMIZE_CLICKS") bidStrategy.maximizeClicks = {};
-        else if (biddingStrategy === "MANUAL_CPC") bidStrategy.manualCpc = { enhancedCpcEnabled: true };
+        else if (biddingStrategy === "MAXIMIZE_CLICKS") bidStrategy.targetSpend = {};
+        else if (biddingStrategy === "MANUAL_CPC") bidStrategy.manualCpc = { enhancedCpcEnabled: false };
         else if (biddingStrategy === "TARGET_CPA") bidStrategy.targetCpa = { targetCpaMicros };
         else if (biddingStrategy === "TARGET_ROAS") bidStrategy.targetRoas = { targetRoas };
 
@@ -427,12 +427,12 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const budgetResourceName = budgetData.results?.[0]?.resourceName;
         const bidStrategy: Record<string, any> = {};
         if (biddingStrategy === "MAXIMIZE_CONVERSIONS") bidStrategy.maximizeConversions = {};
-        else if (biddingStrategy === "MAXIMIZE_CLICKS") bidStrategy.maximizeClicks = {};
+        else if (biddingStrategy === "MAXIMIZE_CLICKS") bidStrategy.targetSpend = {};
         else if (biddingStrategy === "TARGET_CPA") bidStrategy.targetCpa = { targetCpaMicros };
         else bidStrategy.manualCpm = {};
         const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
           operations: [{ create: { name: campaignName, advertisingChannelType: "DISPLAY", status: "PAUSED", campaignBudget: budgetResourceName, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), ...bidStrategy } }]
-        }) as any;
+        }, loginCustomerId) as any;
         const campaignId = campaignData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, message: `Display campaign "${campaignName}" created successfully.` }) }] };
       } catch (e: any) {
@@ -871,7 +871,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const cleanId = activeId.replace(/-/g, "");
         if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set. Use google_switch_account first, or pass a customer ID explicitly." }], isError: true };
         const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
-        const query = `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign_budget.amount_micros FROM campaign WHERE campaign.id = ${sourceCampaignId}`;
+        const query = `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign.bidding_strategy_type, campaign_budget.amount_micros FROM campaign WHERE campaign.id = ${sourceCampaignId}`;
         const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }, loginCustomerId) as any[];
         const source = data[0]?.results?.[0];
         if (!source) throw new Error("Source campaign not found");
@@ -880,8 +880,15 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
           operations: [{ create: { name: `${newName} Budget ${Date.now()}`, amountMicros: budgetMicros, deliveryMethod: "STANDARD" } }]
         }, loginCustomerId) as any;
         const budgetRN = budgetData.results?.[0]?.resourceName;
+        const biddingStrategyType: string = source.campaign?.biddingStrategyType ?? "";
+        const bidStrategy: Record<string, any> = {};
+        if (biddingStrategyType === "MAXIMIZE_CONVERSIONS") bidStrategy.maximizeConversions = {};
+        else if (biddingStrategyType === "TARGET_CPA") bidStrategy.targetCpa = {};
+        else if (biddingStrategyType === "TARGET_ROAS") bidStrategy.targetRoas = {};
+        else if (biddingStrategyType === "MANUAL_CPC") bidStrategy.manualCpc = { enhancedCpcEnabled: false };
+        else bidStrategy.targetSpend = {};
         const newCampaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
-          operations: [{ create: { name: newName, advertisingChannelType: source.campaign.advertisingChannelType, status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), maximizeClicks: {} } }]
+          operations: [{ create: { name: newName, advertisingChannelType: source.campaign.advertisingChannelType, status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), ...bidStrategy } }]
         }, loginCustomerId) as any;
         const newCampaignId = newCampaignData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ new_campaign_id: newCampaignId, message: `Campaign duplicated as "${newName}" (ID: ${newCampaignId}). Campaign is PAUSED — enable when ready.` }) }] };
