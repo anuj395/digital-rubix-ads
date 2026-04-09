@@ -1,7 +1,8 @@
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Zap, ArrowLeft } from "lucide-react";
+import { CheckCircle2, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PublicNav, PublicFooter } from "@/components/public-layout";
 
 const PLANS = [
   {
@@ -11,7 +12,7 @@ const PLANS = [
     calls: "15",
     desc: "Test the platform. No credit card needed.",
     features: ["15 tool calls/month", "All 4 ad platforms", "Claude, ChatGPT, Cursor", "MCP SSE transport", "Community support"],
-    cta: "Get started",
+    cta: "Get started free",
     href: "/sign-up",
     highlight: false,
   },
@@ -31,8 +32,8 @@ const PLANS = [
     price: "$99",
     period: "/month",
     calls: "600",
-    desc: "For individual marketers managing one main account.",
-    features: ["600 tool calls/month", "All 4 ad platforms", "All AI clients", "Priority support", "Usage analytics", "Early access to new features"],
+    desc: "For active marketers managing multiple campaigns.",
+    features: ["600 tool calls/month", "All 4 ad platforms", "All AI clients", "Priority support", "Usage analytics", "Early access to features"],
     cta: "Start Pro",
     href: "/sign-up",
     highlight: true,
@@ -42,8 +43,8 @@ const PLANS = [
     price: "$199",
     period: "/month",
     calls: "3,000",
-    desc: "Multi-platform, multi-account power users.",
-    features: ["3,000 tool calls/month", "All 4 ad platforms", "Unlimited AI clients", "Dedicated support", "Usage analytics", "Early access", "Custom integrations"],
+    desc: "For agencies and high-volume power users.",
+    features: ["3,000 tool calls/month", "All 4 ad platforms", "All AI clients", "Dedicated support", "Usage analytics", "Early access to features", "Volume discounts available"],
     cta: "Start Max",
     href: "/sign-up",
     highlight: false,
@@ -52,27 +53,22 @@ const PLANS = [
 
 export default function PricingPage() {
   return (
-    <div className="min-h-screen bg-white py-16 px-6">
-      <div className="max-w-6xl mx-auto">
-        <div className="mb-10">
-          <Link href="/" className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground text-sm transition-colors">
-            <ArrowLeft className="w-4 h-4" />
-            Back to home
-          </Link>
-        </div>
+    <div className="min-h-screen bg-white">
+      <PublicNav />
 
+      <div className="max-w-6xl mx-auto px-6 py-20">
         <div className="text-center mb-16">
           <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-4 py-1.5 text-sm text-blue-600 mb-6">
             <Zap className="w-3.5 h-3.5" />
             Pricing is based on tool calls, not ad spend
           </div>
           <h1 className="text-4xl md:text-5xl font-bold mb-4 text-gray-900">Simple, transparent pricing</h1>
-          <p className="text-muted-foreground max-w-xl mx-auto">
-            Every time your AI asks Digital Rubix for data or makes a change, that's one tool call. Pay for what you use.
+          <p className="text-muted-foreground max-w-xl mx-auto text-lg">
+            Every time your AI asks Digital Rubix for data or makes a change, that's one tool call. Pay only for what you use.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
           {PLANS.map((plan) => (
             <div
               key={plan.name}
@@ -115,7 +111,7 @@ export default function PricingPage() {
           ))}
         </div>
 
-        <div className="mt-16 bg-gray-50 border border-gray-200 rounded-2xl p-8">
+        <div className="bg-gray-50 border border-gray-200 rounded-2xl p-8 mb-16">
           <h3 className="font-semibold text-lg mb-4 text-gray-900">What counts as a tool call?</h3>
           <div className="grid md:grid-cols-2 gap-4 text-sm text-muted-foreground">
             <div>
@@ -126,12 +122,13 @@ export default function PricingPage() {
                 <li>• Creating a new ad campaign</li>
                 <li>• Updating a budget</li>
                 <li>• Listing keywords or ad sets</li>
+                <li>• Fetching analytics reports</li>
               </ul>
             </div>
             <div>
               <p className="font-medium text-gray-700 mb-2">❌ Does NOT count:</p>
               <ul className="space-y-1">
-                <li>• AI reasoning and thinking</li>
+                <li>• AI reasoning and thinking (tokens)</li>
                 <li>• Failed requests (due to disconnected accounts)</li>
                 <li>• Rate-limited requests</li>
                 <li>• Connecting or disconnecting accounts</li>
@@ -140,7 +137,17 @@ export default function PricingPage() {
             </div>
           </div>
         </div>
+
+        <div className="text-center bg-blue-600 rounded-2xl p-12">
+          <h2 className="text-2xl font-bold text-white mb-3">Still not sure which plan fits?</h2>
+          <p className="text-blue-100 mb-6">Start with the Free plan — no credit card needed. Upgrade anytime as you grow.</p>
+          <Link href="/sign-up">
+            <Button className="bg-white text-blue-600 hover:bg-blue-50 px-8">Start for free</Button>
+          </Link>
+        </div>
       </div>
+
+      <PublicFooter />
     </div>
   );
 }
