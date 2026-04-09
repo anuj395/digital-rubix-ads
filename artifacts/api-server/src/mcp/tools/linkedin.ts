@@ -27,7 +27,7 @@ async function callLinkedInApi(accessToken: string, path: string, method = "GET"
 }
 
 function noAccount() {
-  return { content: [{ type: "text" as const, text: "No LinkedIn Ads account connected. Visit your Adspirer dashboard to connect LinkedIn Ads." }], isError: true };
+  return { content: [{ type: "text" as const, text: "No LinkedIn Ads account connected. Visit your Digital Rubix dashboard to connect LinkedIn Ads." }], isError: true };
 }
 
 export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {

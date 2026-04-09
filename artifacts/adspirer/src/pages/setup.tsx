@@ -15,7 +15,7 @@ const AI_CLIENTS = [
       { title: "Open Claude settings", desc: 'In Claude.ai, click your profile → "Settings" → "Integrations" → "Add MCP server"' },
       { title: "Enter the server URL", desc: 'Paste your Digital Rubix MCP SSE URL in the "Server URL" field.' },
       { title: "Add your API key", desc: 'In the "Authentication" section, add a header: Key: Authorization, Value: Bearer YOUR_API_KEY' },
-      { title: "Save and test", desc: 'Click Save. You should see "adspirer-mcp" appear in your connected integrations. Try asking Claude: "List my Google Ads campaigns"' },
+      { title: "Save and test", desc: 'Click Save. You should see "digital-rubix-mcp" appear in your connected integrations. Try asking Claude: "List my Google Ads campaigns"' },
     ],
     configSnippet: null,
   },
@@ -26,10 +26,10 @@ const AI_CLIENTS = [
     transport: "SSE",
     steps: [
       { title: "Run the install command", desc: "In your terminal, run the command below to add Digital Rubix to Claude Code." },
-      { title: "Verify installation", desc: 'Run `claude mcp list` to confirm "adspirer" appears.' },
+      { title: "Verify installation", desc: 'Run `claude mcp list` to confirm "digital-rubix" appears.' },
       { title: "Start using it", desc: 'In any Claude Code session, ask: "Show me my Meta Ads performance for last week"' },
     ],
-    configSnippet: (url: string, key: string) => `claude mcp add adspirer --transport sse ${url} --header "Authorization: Bearer ${key}"`,
+    configSnippet: (url: string, key: string) => `claude mcp add digital-rubix --transport sse ${url} --header "Authorization: Bearer ${key}"`,
   },
   {
     id: "chatgpt",
@@ -57,7 +57,7 @@ const AI_CLIENTS = [
     ],
     configSnippet: (url: string, key: string) => JSON.stringify({
       mcpServers: {
-        adspirer: {
+        "digital-rubix": {
           url,
           transport: "sse",
           headers: { Authorization: `Bearer ${key}` }
@@ -75,7 +75,7 @@ const AI_CLIENTS = [
       { title: "Add Digital Rubix as MCP server", desc: 'Run the command below to register Digital Rubix.' },
       { title: "Start chatting", desc: 'Run `gemini` and ask: "Show me my LinkedIn Ads analytics"' },
     ],
-    configSnippet: (url: string, key: string) => `gemini mcp add adspirer --url ${url} --header "Authorization: Bearer ${key}"`,
+    configSnippet: (url: string, key: string) => `gemini mcp add digital-rubix --url ${url} --header "Authorization: Bearer ${key}"`,
   },
 ];
 

@@ -85,7 +85,7 @@ const transports: Map<string, SSEServerTransport> = new Map();
 
 export function createMcpServerForSession(auth: AuthContext) {
   const server = new McpServer({
-    name: "adspirer-mcp",
+    name: "digital-rubix-mcp",
     version: "1.0.0",
   });
 

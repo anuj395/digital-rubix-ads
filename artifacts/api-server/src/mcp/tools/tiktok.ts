@@ -25,7 +25,7 @@ async function callTikTokApi(accessToken: string, path: string, method = "GET", 
 }
 
 function noAccount() {
-  return { content: [{ type: "text" as const, text: "No TikTok Ads account connected. Visit your Adspirer dashboard to connect TikTok Ads." }], isError: true };
+  return { content: [{ type: "text" as const, text: "No TikTok Ads account connected. Visit your Digital Rubix dashboard to connect TikTok Ads." }], isError: true };
 }
 
 export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {

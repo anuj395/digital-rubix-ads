@@ -22,7 +22,7 @@ async function callMetaApi(accessToken: string, path: string, params?: Record<st
 }
 
 function noAccount() {
-  return { content: [{ type: "text" as const, text: "No Meta Ads account connected. Visit your Adspirer dashboard to connect Meta Ads." }], isError: true };
+  return { content: [{ type: "text" as const, text: "No Meta Ads account connected. Visit your Digital Rubix dashboard to connect Meta Ads." }], isError: true };
 }
 
 export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {

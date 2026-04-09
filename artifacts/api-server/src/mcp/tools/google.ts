@@ -30,7 +30,7 @@ async function callGoogleApi(accessToken: string, path: string, method = "GET", 
 }
 
 function noAccount() {
-  return { content: [{ type: "text" as const, text: "No Google Ads account connected. Visit your Adspirer dashboard to connect Google Ads." }], isError: true };
+  return { content: [{ type: "text" as const, text: "No Google Ads account connected. Visit your Digital Rubix dashboard to connect Google Ads." }], isError: true };
 }
 
 export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
