@@ -38,8 +38,9 @@ router.get("/me", requireSession, async (req, res) => {
     createdAt: apiKeys.createdAt,
   }).from(apiKeys).where(eq(apiKeys.userId, user.id));
 
+  const { passwordHash, googleId, facebookId, linkedinId, clerkId, ...safeUser } = user;
   res.json({
-    user: { ...user, toolCallsUsed: used },
+    user: { ...safeUser, toolCallsUsed: used },
     usage: { used, limit, plan: user.plan },
     connectedAccounts: accounts,
     apiKeys: keys,

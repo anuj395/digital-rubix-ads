@@ -1,6 +1,6 @@
 import { loadCredentials } from "./lib/loadCredentials.js";
 import { logger } from "./lib/logger.js";
-import { seedAdminUsers } from "./lib/seed.js";
+import { seedAdminUsers, seedDemoData } from "./lib/seed.js";
 
 const rawPort = process.env["PORT"];
 
@@ -19,6 +19,7 @@ if (Number.isNaN(port) || port <= 0) {
 async function main() {
   await loadCredentials();
   await seedAdminUsers();
+  await seedDemoData();
   const { default: app } = await import("./app.js");
   app.listen(port, (err) => {
     if (err) {
