@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, CheckCircle2, Link2 } from "lucide-react";
+import { Plus, CheckCircle2, Link2, RefreshCw, Star, ChevronDown, ChevronUp, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon } from "@/components/platform-icons";
 
@@ -53,6 +54,153 @@ const PLATFORMS = [
     description: "Short-form video advertising on TikTok.",
   },
 ];
+
+function formatCustomerId(id: string) {
+  const clean = id.replace(/-/g, "");
+  if (clean.length === 10) return `${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6)}`;
+  return id;
+}
+
+function GoogleAdsAccountPicker({ account }: { account: any }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [showAccounts, setShowAccounts] = useState(false);
+
+  const { data: accountsData, isFetching, refetch } = useQuery({
+    queryKey: ["google-customer-accounts"],
+    queryFn: async () => {
+      const res = await fetch("/api/oauth/google/customer-accounts", { credentials: "include" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Failed to fetch accounts");
+      return json as { accounts: any[]; primaryCustomerId: string | null };
+    },
+    enabled: false,
+    retry: false,
+  });
+
+  const selectMutation = useMutation({
+    mutationFn: (customerId: string) =>
+      fetch("/api/oauth/google/customer-accounts/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ customerId }),
+      }).then((r) => r.json()),
+    onSuccess: (_, customerId) => {
+      toast({ title: "Primary account set", description: `Using ${formatCustomerId(customerId)} with Claude` });
+      queryClient.invalidateQueries({ queryKey: ["me"] });
+      queryClient.invalidateQueries({ queryKey: ["google-customer-accounts"] });
+    },
+  });
+
+  const handleFetch = async () => {
+    setShowAccounts(true);
+    try {
+      await refetch();
+    } catch (e: any) {
+      toast({ title: "Could not fetch accounts", description: e.message, variant: "destructive" });
+    }
+  };
+
+  const primaryId = accountsData?.primaryCustomerId ?? account?.googleCustomerId;
+  const customerAccounts = accountsData?.accounts ?? (account?.metadata?.customerAccounts ?? []);
+
+  return (
+    <div className="border-t pt-3 mt-1 space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium text-foreground flex items-center gap-1.5">
+          <Building2 className="w-3.5 h-3.5" />
+          Google Ads Accounts
+        </p>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 px-2 text-xs gap-1"
+          onClick={handleFetch}
+          disabled={isFetching}
+        >
+          <RefreshCw className={cn("w-3 h-3", isFetching && "animate-spin")} />
+          {isFetching ? "Loading…" : "Refresh"}
+        </Button>
+      </div>
+
+      {primaryId && (
+        <div className="flex items-center gap-1.5 text-xs bg-yellow-50 border border-yellow-200 rounded px-2 py-1.5">
+          <Star className="w-3 h-3 text-yellow-600 fill-yellow-400" />
+          <span className="font-medium text-yellow-800">Active: {formatCustomerId(primaryId)}</span>
+          <span className="text-yellow-600 ml-auto">used by Claude</span>
+        </div>
+      )}
+
+      {!primaryId && customerAccounts.length === 0 && (
+        <p className="text-xs text-muted-foreground">
+          {account?.metadata?.customerAccounts === undefined
+            ? "Click Refresh to load your Google Ads accounts. Developer Token required."
+            : "No accounts found. Check your Developer Token in Admin → Integrations."}
+        </p>
+      )}
+
+      {customerAccounts.length > 0 && (
+        <div>
+          <button
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground w-full"
+            onClick={() => setShowAccounts(!showAccounts)}
+          >
+            {showAccounts ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            {showAccounts ? "Hide" : "Show"} {customerAccounts.length} account{customerAccounts.length !== 1 ? "s" : ""}
+          </button>
+
+          {showAccounts && (
+            <div className="mt-2 space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              {customerAccounts.map((acct: any) => {
+                const isPrimary = acct.id === primaryId;
+                return (
+                  <div
+                    key={acct.id}
+                    className={cn(
+                      "flex items-center justify-between rounded px-2 py-1.5 text-xs border cursor-pointer transition-colors",
+                      isPrimary
+                        ? "bg-yellow-50 border-yellow-300"
+                        : "bg-background hover:bg-muted/50 border-border"
+                    )}
+                    onClick={() => !isPrimary && selectMutation.mutate(acct.id)}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {isPrimary && <Star className="w-3 h-3 text-yellow-600 fill-yellow-400 shrink-0" />}
+                      <span className={cn("font-medium truncate", isPrimary ? "text-yellow-800" : "text-foreground")}>
+                        {acct.name}
+                      </span>
+                      {acct.isManager && (
+                        <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0">MCC</Badge>
+                      )}
+                      {acct.isTest && (
+                        <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0 text-muted-foreground">test</Badge>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 ml-2">
+                      <span className="text-muted-foreground font-mono">{formatCustomerId(acct.id)}</span>
+                      {!isPrimary && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-5 px-1.5 text-[10px]"
+                          disabled={selectMutation.isPending}
+                          onClick={(e) => { e.stopPropagation(); selectMutation.mutate(acct.id); }}
+                        >
+                          Use
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function ConnectionsPage() {
   const { toast } = useToast();
@@ -150,6 +298,9 @@ export default function ConnectionsPage() {
                 {isConnected && account && (
                   <p className="text-xs text-muted-foreground">
                     Account: <span className="font-medium text-foreground">{account.accountName}</span>
+                    {account.metadata?.email && account.metadata.email !== account.accountName && (
+                      <span className="ml-1 text-muted-foreground">({account.metadata.email})</span>
+                    )}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-1">
@@ -157,6 +308,11 @@ export default function ConnectionsPage() {
                     <span key={t} className="text-xs bg-background/80 border rounded-full px-2 py-0.5 text-muted-foreground">{t}</span>
                   ))}
                 </div>
+
+                {isConnected && platform.id === "google_ads" && account && (
+                  <GoogleAdsAccountPicker account={account} />
+                )}
+
                 <div className="pt-1">
                   {isConnected ? (
                     <Button

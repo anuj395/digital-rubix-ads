@@ -1097,7 +1097,7 @@ interface IntegrationCardProps {
   title: string;
   icon: string;
   configured: boolean;
-  fields: { envKey: string; label?: string; placeholder?: string }[];
+  fields: { envKey: string; label?: string; placeholder?: string; helpText?: string; helpUrl?: string }[];
   saved: Record<string, boolean>;
   fromEnv: Record<string, boolean>;
   callbackUrls?: { label: string; url: string }[];
@@ -1131,14 +1131,20 @@ function IntegrationCard({
 
         <div className="space-y-2.5">
           {fields.map((f) => (
-            <CredentialField
-              key={f.envKey}
-              envKey={f.envKey}
-              label={f.label}
-              placeholder={f.placeholder}
-              isSaved={!!saved[f.envKey]}
-              isFromEnv={!!fromEnv[f.envKey]}
-            />
+            <div key={f.envKey}>
+              <CredentialField
+                envKey={f.envKey}
+                label={f.label}
+                placeholder={f.placeholder}
+                isSaved={!!saved[f.envKey]}
+                isFromEnv={!!fromEnv[f.envKey]}
+              />
+              {f.helpText && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {f.helpText}{f.helpUrl && <> — <a href={f.helpUrl} target="_blank" rel="noopener noreferrer" className="underline">Learn more</a></>}
+                </p>
+              )}
+            </div>
           ))}
         </div>
 
@@ -1313,11 +1319,12 @@ function IntegrationsTab() {
             fields={[
               { envKey: "GOOGLE_CLIENT_ID", label: "Client ID (shared with Google Social Login)" },
               { envKey: "GOOGLE_CLIENT_SECRET", label: "Client Secret (shared)" },
+              { envKey: "GOOGLE_ADS_DEVELOPER_TOKEN", label: "Developer Token", helpUrl: "https://developers.google.com/google-ads/api/docs/get-started/dev-token", helpText: "Required to fetch your Google Ads customer accounts via API. Get it from Google Ads → Tools → API Center." },
             ]}
             saved={saved} fromEnv={fromEnv}
             callbackUrls={[{ label: "ads connect", url: `${BASE}/api/oauth/google/callback` }]}
-            note="Same credentials as Google Social Login. Enable 'Google Ads API' in Cloud Console."
-            extraSteps={["Enable 'Google Ads API' in API Library", "Add both callback URLs to Authorized Redirect URIs"]}
+            note="Same credentials as Google Social Login. Enable 'Google Ads API' in Cloud Console. Developer Token is required for MCP tools to list/manage campaigns."
+            extraSteps={["Enable 'Google Ads API' in API Library", "Add both callback URLs to Authorized Redirect URIs", "Get Developer Token from Google Ads → Tools → API Center"]}
             consoleUrl="https://console.cloud.google.com/apis/credentials"
             sharedNote="Uses the same GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as Social Login."
           />

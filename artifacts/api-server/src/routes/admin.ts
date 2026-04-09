@@ -376,7 +376,8 @@ router.get("/integrations", ...adminOnly, (_req, res) => {
       google_ads: {
         name: "Google Ads",
         configured: bool("GOOGLE_CLIENT_ID") && bool("GOOGLE_CLIENT_SECRET"),
-        envVars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+        developerTokenConfigured: bool("GOOGLE_ADS_DEVELOPER_TOKEN"),
+        envVars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN"],
         callbackUrl: `${BASE}/api/oauth/google/callback`,
         consoleUrl: "https://console.cloud.google.com/apis/credentials",
         sharedWithSocial: true,
@@ -455,7 +456,7 @@ router.get("/integrations", ...adminOnly, (_req, res) => {
 
 const CRED_PREFIX = "cred.";
 const ALLOWED_CRED_KEYS = new Set([
-  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN",
   "META_APP_ID", "META_APP_SECRET",
   "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET",
   "TIKTOK_APP_ID", "TIKTOK_APP_SECRET",
