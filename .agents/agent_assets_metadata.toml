@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "t8fBugyta4yM1XK8ipqP-"
+uri = "file://DOCUMENTATION.md"
+type = "text"
+title = "Digital Rubix - Ads Campaign: Full Documentation"
