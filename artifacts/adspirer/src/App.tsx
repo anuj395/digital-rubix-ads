@@ -6,6 +6,8 @@ import { AuthProvider, useAuth } from "@/context/auth";
 
 import LandingPage from "@/pages/landing";
 import DashboardPage from "@/pages/dashboard";
+import ConnectionsPage from "@/pages/connections";
+import BillingPage from "@/pages/billing";
 import SetupPage from "@/pages/setup";
 import PricingPage from "@/pages/pricing";
 import SettingsPage from "@/pages/settings";
@@ -48,6 +50,12 @@ function AppRoutes() {
       <Route path="/terms" component={TermsPage} />
       <Route path="/dashboard">
         {() => <ProtectedRoute component={DashboardPage} />}
+      </Route>
+      <Route path="/connections">
+        {() => <ProtectedRoute component={ConnectionsPage} />}
+      </Route>
+      <Route path="/billing">
+        {() => <ProtectedRoute component={BillingPage} />}
       </Route>
       <Route path="/setup">
         {() => <ProtectedRoute component={SetupPage} />}

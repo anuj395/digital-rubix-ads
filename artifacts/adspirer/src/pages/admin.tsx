@@ -364,10 +364,40 @@ function PaymentsTab() {
 }
 
 function PaymentSettingsTab() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "payment-settings"],
     queryFn: () => apiFetch("/api/admin/payment-settings").then((r) => r.json()),
   });
+
+  const [editPricing, setEditPricing] = useState(false);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [limits, setLimits] = useState<Record<string, string>>({});
+
+  const savePricingMutation = useMutation({
+    mutationFn: () => apiFetch("/api/admin/pricing", {
+      method: "PATCH",
+      body: JSON.stringify({
+        prices: Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, Number(v)])),
+        limits: Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, Number(v)])),
+      }),
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "payment-settings"] });
+      toast({ title: "Pricing updated successfully" });
+      setEditPricing(false);
+    },
+    onError: () => toast({ title: "Failed to save pricing", variant: "destructive" }),
+  });
+
+  const startEdit = () => {
+    const p = data?.pricing ?? {};
+    setPrices({ free: String(p.free?.price ?? 0), plus: String(p.plus?.price ?? 49), pro: String(p.pro?.price ?? 99), max: String(p.max?.price ?? 199) });
+    setLimits({ free: String(p.free?.calls ?? 15), plus: String(p.plus?.calls ?? 150), pro: String(p.pro?.calls ?? 600), max: String(p.max?.calls ?? 3000) });
+    setEditPricing(true);
+  };
 
   if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading settings…</div>;
 
@@ -377,6 +407,83 @@ function PaymentSettingsTab() {
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardHeader className="flex-row items-center justify-between">
+          <CardTitle className="text-base flex items-center gap-2">
+            <DollarSign className="w-4 h-4" /> Plan Pricing & Token Limits
+          </CardTitle>
+          {!editPricing ? (
+            <Button size="sm" variant="outline" onClick={startEdit}>Edit Pricing</Button>
+          ) : (
+            <div className="flex gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setEditPricing(false)}>Cancel</Button>
+              <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white" onClick={() => savePricingMutation.mutate()} disabled={savePricingMutation.isPending}>
+                {savePricingMutation.isPending ? "Saving…" : "Save Changes"}
+              </Button>
+            </div>
+          )}
+        </CardHeader>
+        <CardContent>
+          {!editPricing ? (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              {Object.entries(pricing).map(([plan, cfg]: [string, any]) => (
+                <div key={plan} className={cn("rounded-lg border p-4", plan === "free" ? "bg-muted/30" : "bg-blue-50/50 border-blue-200")}>
+                  <p className="font-semibold capitalize text-sm">{cfg.label}</p>
+                  <p className="text-2xl font-bold mt-1">${cfg.price}<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
+                  <p className="text-xs text-muted-foreground mt-1">{cfg.calls?.toLocaleString()} tool calls/month</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">Edit the price ($/month) and tool call limit for each plan. Changes take effect immediately for new users and usage calculations.</p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-2 font-medium text-muted-foreground">Plan</th>
+                      <th className="text-left py-2 font-medium text-muted-foreground">Price ($/month)</th>
+                      <th className="text-left py-2 font-medium text-muted-foreground">Tool Calls / Month</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {["free", "plus", "pro", "max"].map((plan) => (
+                      <tr key={plan} className="border-b last:border-0">
+                        <td className="py-3 pr-4">
+                          <Badge className={cn("capitalize", { free: "bg-slate-100 text-slate-600", plus: "bg-blue-100 text-blue-700", pro: "bg-purple-100 text-purple-700", max: "bg-amber-100 text-amber-700" }[plan])}>{plan}</Badge>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <div className="flex items-center gap-1">
+                            <span className="text-muted-foreground">$</span>
+                            <Input
+                              type="number"
+                              min={0}
+                              className="w-24 h-8 text-sm"
+                              value={prices[plan] ?? ""}
+                              disabled={plan === "free"}
+                              onChange={(e) => setPrices((p) => ({ ...p, [plan]: e.target.value }))}
+                            />
+                          </div>
+                        </td>
+                        <td className="py-3">
+                          <Input
+                            type="number"
+                            min={1}
+                            className="w-32 h-8 text-sm"
+                            value={limits[plan] ?? ""}
+                            onChange={(e) => setLimits((l) => ({ ...l, [plan]: e.target.value }))}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
@@ -421,28 +528,9 @@ function PaymentSettingsTab() {
           </div>
           {!stripe.configured && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
-              Add <code className="font-mono bg-amber-100 px-1 rounded">STRIPE_SECRET_KEY</code>, <code className="font-mono bg-amber-100 px-1 rounded">STRIPE_WEBHOOK_SECRET</code>, and price IDs to the Replit Secrets tab to enable payments.
+              Add <code className="font-mono bg-amber-100 px-1 rounded">STRIPE_SECRET_KEY</code>, <code className="font-mono bg-amber-100 px-1 rounded">STRIPE_WEBHOOK_SECRET</code>, and price IDs to the Secrets tab to enable payments.
             </div>
           )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <DollarSign className="w-4 h-4" /> Pricing Configuration
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {Object.entries(pricing).map(([plan, cfg]: [string, any]) => (
-              <div key={plan} className={cn("rounded-lg border p-4", plan === "free" ? "bg-muted/30" : "bg-blue-50/50 border-blue-200")}>
-                <p className="font-semibold capitalize text-sm">{cfg.label}</p>
-                <p className="text-2xl font-bold mt-1">${cfg.price}<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
-                <p className="text-xs text-muted-foreground mt-1">{cfg.calls.toLocaleString()} tool calls/month</p>
-              </div>
-            ))}
-          </div>
         </CardContent>
       </Card>
 
@@ -474,14 +562,13 @@ function PaymentSettingsTab() {
               </ul>
             </div>
           )}
-
           <div className="border-t pt-4">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Welcome Email Template Preview</p>
             <div className="border rounded-lg p-4 bg-muted/30 text-sm space-y-2">
               <p className="font-bold">Welcome to Digital Rubix Ads Campaigns! 🚀</p>
               <p className="text-muted-foreground">Your account is ready. Connect your ad platforms (Google Ads, Meta, LinkedIn, TikTok) and start managing campaigns with Claude, ChatGPT, or any AI assistant.</p>
               <p className="text-muted-foreground">Get started at: <span className="text-blue-600">your-domain.com/dashboard</span></p>
-              <p className="text-xs text-muted-foreground border-t pt-2 mt-2">Free plan: 15 tool calls/month. Upgrade anytime for more.</p>
+              <p className="text-xs text-muted-foreground border-t pt-2 mt-2">Free plan: {pricing.free?.calls ?? 15} tool calls/month. Upgrade anytime for more.</p>
             </div>
           </div>
         </CardContent>

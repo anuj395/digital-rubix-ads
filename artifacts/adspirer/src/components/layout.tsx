@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 const NAV_ITEMS = [
-  { name: "Dashboard",   href: "/dashboard", icon: LayoutDashboard },
-  { name: "Connections", href: "/dashboard", icon: Link2 },
-  { name: "MCP Setup",   href: "/setup",     icon: Zap },
-  { name: "Billing",     href: "/settings",  icon: CreditCard },
-  { name: "Settings",    href: "/settings",  icon: Settings },
+  { name: "Dashboard",   href: "/dashboard",    icon: LayoutDashboard },
+  { name: "Connections", href: "/connections",  icon: Link2 },
+  { name: "MCP Setup",   href: "/setup",        icon: Zap },
+  { name: "Billing",     href: "/billing",      icon: CreditCard },
+  { name: "Settings",    href: "/settings",     icon: Settings },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {

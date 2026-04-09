@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { users, connectedAccounts, apiKeys, toolCalls, systemAnnouncements } from "@workspace/db";
+import { users, connectedAccounts, apiKeys, toolCalls, systemAnnouncements, platformSettings } from "@workspace/db";
 import { eq, desc, count, gte, and, like, sql } from "drizzle-orm";
 import { adminOnly, isAdminUser } from "../middlewares/adminOnly.js";
 import { requireSession } from "../middlewares/sessionAuth.js";
@@ -8,8 +8,25 @@ import { randomUUID } from "crypto";
 
 const router = Router();
 
-const PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
-const PLAN_PRICES: Record<string, number> = { free: 0, plus: 49, pro: 99, max: 199 };
+const DEFAULT_PLAN_PRICES: Record<string, number> = { free: 0, plus: 49, pro: 99, max: 199 };
+const DEFAULT_PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
+
+async function getPlanPrices(): Promise<Record<string, number>> {
+  try {
+    const [row] = await db.select().from(platformSettings).where(eq(platformSettings.key, "plan_prices")).limit(1);
+    return row ? JSON.parse(row.value) : DEFAULT_PLAN_PRICES;
+  } catch { return DEFAULT_PLAN_PRICES; }
+}
+
+async function getPlanLimits(): Promise<Record<string, number>> {
+  try {
+    const [row] = await db.select().from(platformSettings).where(eq(platformSettings.key, "plan_limits")).limit(1);
+    return row ? JSON.parse(row.value) : DEFAULT_PLAN_LIMITS;
+  } catch { return DEFAULT_PLAN_LIMITS; }
+}
+
+const PLAN_LIMITS = DEFAULT_PLAN_LIMITS;
+const PLAN_PRICES = DEFAULT_PLAN_PRICES;
 
 router.get("/check", requireSession, async (req, res) => {
   const userId = req.session?.userId ?? null;
@@ -220,7 +237,9 @@ router.get("/payments", ...adminOnly, async (_req, res) => {
   });
 });
 
-router.get("/payment-settings", ...adminOnly, (_req, res) => {
+router.get("/payment-settings", ...adminOnly, async (_req, res) => {
+  const prices = await getPlanPrices();
+  const limits = await getPlanLimits();
   res.json({
     stripe: {
       configured: !!(process.env.STRIPE_SECRET_KEY),
@@ -232,16 +251,50 @@ router.get("/payment-settings", ...adminOnly, (_req, res) => {
       },
     },
     pricing: {
-      free: { price: 0, calls: 15, label: "Free" },
-      plus: { price: 49, calls: 150, label: "Plus" },
-      pro: { price: 99, calls: 600, label: "Pro" },
-      max: { price: 199, calls: 3000, label: "Max" },
+      free: { price: prices.free ?? 0, calls: limits.free ?? 15, label: "Free" },
+      plus: { price: prices.plus ?? 49, calls: limits.plus ?? 150, label: "Plus" },
+      pro: { price: prices.pro ?? 99, calls: limits.pro ?? 600, label: "Pro" },
+      max: { price: prices.max ?? 199, calls: limits.max ?? 3000, label: "Max" },
     },
     emailService: {
       configured: !!(process.env.SMTP_HOST || process.env.SENDGRID_API_KEY || process.env.RESEND_API_KEY),
       provider: process.env.SMTP_HOST ? "SMTP" : process.env.SENDGRID_API_KEY ? "SendGrid" : process.env.RESEND_API_KEY ? "Resend" : null,
     },
   });
+});
+
+router.patch("/pricing", ...adminOnly, async (req, res) => {
+  const { prices, limits } = req.body;
+
+  if (prices) {
+    const cleanPrices: Record<string, number> = {};
+    for (const plan of ["free", "plus", "pro", "max"]) {
+      if (prices[plan] !== undefined) cleanPrices[plan] = Number(prices[plan]);
+    }
+    const existing = await db.select().from(platformSettings).where(eq(platformSettings.key, "plan_prices")).limit(1);
+    if (existing.length) {
+      await db.update(platformSettings).set({ value: JSON.stringify(cleanPrices), updatedAt: new Date() }).where(eq(platformSettings.key, "plan_prices"));
+    } else {
+      await db.insert(platformSettings).values({ key: "plan_prices", value: JSON.stringify(cleanPrices) });
+    }
+  }
+
+  if (limits) {
+    const cleanLimits: Record<string, number> = {};
+    for (const plan of ["free", "plus", "pro", "max"]) {
+      if (limits[plan] !== undefined) cleanLimits[plan] = Number(limits[plan]);
+    }
+    const existing = await db.select().from(platformSettings).where(eq(platformSettings.key, "plan_limits")).limit(1);
+    if (existing.length) {
+      await db.update(platformSettings).set({ value: JSON.stringify(cleanLimits), updatedAt: new Date() }).where(eq(platformSettings.key, "plan_limits"));
+    } else {
+      await db.insert(platformSettings).values({ key: "plan_limits", value: JSON.stringify(cleanLimits) });
+    }
+  }
+
+  const updatedPrices = await getPlanPrices();
+  const updatedLimits = await getPlanLimits();
+  res.json({ success: true, prices: updatedPrices, limits: updatedLimits });
 });
 
 router.get("/announcements", ...adminOnly, async (_req, res) => {
