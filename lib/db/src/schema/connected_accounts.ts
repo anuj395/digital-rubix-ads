@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, text, timestamp, pgEnum, json } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, text, timestamp, pgEnum, json, unique } from "drizzle-orm/pg-core";
 
 export const platformEnum = pgEnum("platform", ["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"]);
 
@@ -19,7 +19,7 @@ export const connectedAccounts = pgTable("connected_accounts", {
   linkedinAccountUrn: varchar("linkedin_account_urn", { length: 200 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (t) => [unique("connected_accounts_user_platform_unique").on(t.userId, t.platform)]);
 
 export type ConnectedAccount = typeof connectedAccounts.$inferSelect;
 export type NewConnectedAccount = typeof connectedAccounts.$inferInsert;

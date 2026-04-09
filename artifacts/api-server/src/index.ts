@@ -1,5 +1,6 @@
 import { loadCredentials } from "./lib/loadCredentials.js";
 import { logger } from "./lib/logger.js";
+import { runMigrations } from "./lib/migrations.js";
 import { seedAdminUsers, seedDemoData } from "./lib/seed.js";
 
 const rawPort = process.env["PORT"];
@@ -18,6 +19,7 @@ if (Number.isNaN(port) || port <= 0) {
 
 async function main() {
   await loadCredentials();
+  await runMigrations();
   await seedAdminUsers();
   await seedDemoData();
   const { default: app } = await import("./app.js");

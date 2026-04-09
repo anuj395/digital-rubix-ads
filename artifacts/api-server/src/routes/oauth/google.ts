@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { requireSession } from "../../middlewares/sessionAuth.js";
+import { logger } from "../../lib/logger.js";
 
 const router = Router();
 
@@ -81,6 +82,7 @@ router.get("/callback", async (req, res) => {
 
     res.redirect("/connections?connected=google_ads");
   } catch (e: any) {
+    logger.error({ err: e, msg: e?.message }, "Google OAuth callback failed");
     res.redirect("/connections?error=google_oauth_failed");
   }
 });
