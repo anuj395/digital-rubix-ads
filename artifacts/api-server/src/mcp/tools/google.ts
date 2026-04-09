@@ -13,15 +13,48 @@ async function getGoogleAccount(userId: string) {
   return account ?? null;
 }
 
-async function callGoogleApi(accessToken: string, path: string, method = "GET", body?: object) {
+/**
+ * Finds the login-customer-id (MCC manager account ID) for a given customer ID.
+ * When accessing a client account managed by an MCC, the Google Ads API requires
+ * the login-customer-id header set to the MCC ID, not the client account ID.
+ */
+function resolveLoginCustomerId(metadata: any, customerId: string): string | undefined {
+  const accounts: any[] = metadata?.customerAccounts ?? [];
+  const flatten = (list: any[]): any[] =>
+    list.flatMap((a) => (a.children?.length ? [a, ...flatten(a.children)] : [a]));
+  const all = flatten(accounts);
+  const target = all.find((a) => a.id === customerId);
+  if (!target) return undefined;
+  // If the target itself is a manager, use it as login-customer-id
+  if (target.isManager) return customerId;
+  // If it has a parent MCC, use the top-level manager
+  if (target.parentId) {
+    // Walk up to find the root manager
+    const parent = all.find((a) => a.id === target.parentId);
+    return parent?.isManager ? parent.id : target.parentId;
+  }
+  return undefined;
+}
+
+async function callGoogleApi(
+  accessToken: string,
+  path: string,
+  method = "GET",
+  body?: object,
+  loginCustomerId?: string,
+) {
   return withRetry(async () => {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+      "developer-token": process.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? "",
+    };
+    if (loginCustomerId) {
+      headers["login-customer-id"] = loginCustomerId;
+    }
     const res = await fetch(`https://googleads.googleapis.com/v20/${path}`, {
       method,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-        "developer-token": process.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? "",
-      },
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!res.ok) {
@@ -99,6 +132,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
 
       const cleanId = customerId.replace(/-/g, "");
+      const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
 
       // Verify this account exists in the user's accessible accounts
       const meta = (account.metadata as any) ?? {};
@@ -139,9 +173,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const whereClause = status ? ` WHERE campaign.status = '${status}'` : "";
         const query = `SELECT campaign.id, campaign.name, campaign.status, campaign_budget.amount_micros, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions FROM campaign JOIN campaign_budget ON campaign.campaign_budget = campaign_budget.resource_name${whereClause} ORDER BY metrics.cost_micros DESC LIMIT 50`;
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }, loginCustomerId) as any[];
         const campaigns = (data[0]?.results ?? []).map((r: any) => ({
           id: r.campaign.id,
           name: r.campaign.name,
@@ -171,9 +206,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
           operations: [{ update: { resourceName: `customers/${cleanId}/campaigns/${campaignId}`, status: "PAUSED" }, updateMask: "status" }]
-        });
+        }, loginCustomerId);
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} paused successfully.` }] };
       } catch (e: any) {
         return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
@@ -193,9 +229,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
           operations: [{ update: { resourceName: `customers/${cleanId}/campaigns/${campaignId}`, status: "ENABLED" }, updateMask: "status" }]
-        });
+        }, loginCustomerId);
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} enabled successfully.` }] };
       } catch (e: any) {
         return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
@@ -216,10 +253,11 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const micros = Math.round(dailyBudgetUsd * 1_000_000);
         await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
           operations: [{ update: { resourceName: `customers/${cleanId}/campaignBudgets/${budgetId}`, amountMicros: micros }, updateMask: "amount_micros" }]
-        });
+        }, loginCustomerId);
         return { content: [{ type: "text" as const, text: `Budget updated to $${dailyBudgetUsd}/day.` }] };
       } catch (e: any) {
         return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
@@ -240,8 +278,9 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const query = `SELECT campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.ctr, metrics.average_cpc FROM campaign WHERE segments.date BETWEEN '${startDate}' AND '${endDate}' ORDER BY metrics.cost_micros DESC`;
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }, loginCustomerId) as any[];
         const results = (data[0]?.results ?? []).map((r: any) => ({
           campaign: r.campaign.name,
           impressions: r.metrics.impressions,
@@ -270,8 +309,9 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const query = `SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.status, ad_group_criterion.cpc_bid_micros, metrics.impressions, metrics.clicks, metrics.cost_micros FROM ad_group_criterion WHERE ad_group.id = ${adGroupId} AND ad_group_criterion.type = 'KEYWORD'`;
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }, loginCustomerId) as any[];
         const keywords = (data[0]?.results ?? []).map((r: any) => ({
           keyword: r.adGroupCriterion.keyword.text,
           matchType: r.adGroupCriterion.keyword.matchType,
@@ -306,6 +346,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
         const budgetOp = {
           create: {
@@ -314,7 +355,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             deliveryMethod: "STANDARD",
           }
         };
-        const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", { operations: [budgetOp] }) as any;
+        const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", { operations: [budgetOp] }, loginCustomerId) as any;
         const budgetResourceName = budgetData.results?.[0]?.resourceName;
 
         const bidStrategy: Record<string, any> = {};
@@ -336,7 +377,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             ...bidStrategy,
           }
         };
-        const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", { operations: [campaignOp] }) as any;
+        const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", { operations: [campaignOp] }, loginCustomerId) as any;
         const campaignResourceName = campaignData.results?.[0]?.resourceName;
         const campaignId = campaignResourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, resource_name: campaignResourceName, budget_resource_name: budgetResourceName, status: "PAUSED", message: `Search campaign "${campaignName}" created. Use google_create_ad_group next.` }) }] };
@@ -361,9 +402,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
           operations: [{ create: { name: `${campaignName} Budget`, amountMicros: dailyBudgetMicros, deliveryMethod: "STANDARD" } }]
-        }) as any;
+        }, loginCustomerId) as any;
         const budgetResourceName = budgetData.results?.[0]?.resourceName;
         const bidStrategy: Record<string, any> = {};
         if (biddingStrategy === "MAXIMIZE_CONVERSIONS") bidStrategy.maximizeConversions = {};
@@ -400,9 +442,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
           operations: [{ create: { name: `${campaignName} Budget`, amountMicros: dailyBudgetMicros, deliveryMethod: "STANDARD" } }]
-        }) as any;
+        }, loginCustomerId) as any;
         const budgetRN = budgetData.results?.[0]?.resourceName;
         const bidStrategy: Record<string, any> = targetCpaMicros ? { targetCpa: { targetCpaMicros } } : { maximizeConversionValue: {} };
         const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
@@ -421,7 +464,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             businessName,
           }
         };
-        const assetGroupData = await callGoogleApi(account.accessToken, `customers/${cleanId}/assetGroups:mutate`, "POST", { operations: [assetGroup] }) as any;
+        const assetGroupData = await callGoogleApi(account.accessToken, `customers/${cleanId}/assetGroups:mutate`, "POST", { operations: [assetGroup] }, loginCustomerId) as any;
         const assetGroupId = assetGroupData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, asset_group_id: assetGroupId, message: `Performance Max campaign "${campaignName}" created. The campaign will start serving once approved.` }) }] };
       } catch (e: any) {
@@ -445,9 +488,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroups:mutate`, "POST", {
           operations: [{ create: { name: adGroupName, campaign: `customers/${cleanId}/campaigns/${campaignId}`, status: "ENABLED", type: adGroupType, cpcBidMicros } }]
-        }) as any;
+        }, loginCustomerId) as any;
         const adGroupId = data.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ ad_group_id: adGroupId, resource_name: data.results?.[0]?.resourceName, message: `Ad group "${adGroupName}" created. Use google_add_keywords and google_create_rsa next.` }) }] };
       } catch (e: any) {
@@ -473,6 +517,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const ad: Record<string, any> = {
           adGroup: `customers/${cleanId}/adGroups/${adGroupId}`,
           status: "ENABLED",
@@ -486,7 +531,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             }
           }
         };
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroupAds:mutate`, "POST", { operations: [{ create: ad }] }) as any;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroupAds:mutate`, "POST", { operations: [{ create: ad }] }, loginCustomerId) as any;
         const adId = data.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ ad_id: adId, message: `Responsive Search Ad created in ad group ${adGroupId}.` }) }] };
       } catch (e: any) {
@@ -512,6 +557,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const operations = keywords.map((kw: any) => ({
           create: {
             adGroup: `customers/${cleanId}/adGroups/${adGroupId}`,
@@ -520,7 +566,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             ...(cpcBidMicros ? { cpcBidMicros } : {}),
           }
         }));
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroupCriteria:mutate`, "POST", { operations }) as any;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroupCriteria:mutate`, "POST", { operations }, loginCustomerId) as any;
         const criterionIds = (data.results ?? []).map((r: any) => r.resourceName?.split("~").pop());
         return { content: [{ type: "text" as const, text: JSON.stringify({ criterion_ids: criterionIds, count: criterionIds.length, message: `${criterionIds.length} keyword(s) added to ad group ${adGroupId}.` }) }] };
       } catch (e: any) {
@@ -543,6 +589,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const imgRes = await fetch(imageUrl);
         if (!imgRes.ok) throw new Error(`Failed to download image: ${imgRes.status}`);
         const buffer = await imgRes.arrayBuffer();
@@ -551,7 +598,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const assetType = type === "LOGO" ? "LOGO" : "IMAGE";
         const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/assets:mutate`, "POST", {
           operations: [{ create: { name: assetName, type: assetType, imageAsset: { data: base64, mimeType } } }]
-        }) as any;
+        }, loginCustomerId) as any;
         const assetResourceName = data.results?.[0]?.resourceName;
         return { content: [{ type: "text" as const, text: JSON.stringify({ asset_resource_name: assetResourceName, message: `Image asset "${assetName}" uploaded. Use this resource name in google_create_pmax_campaign.` }) }] };
       } catch (e: any) {
@@ -574,9 +621,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/userLists:mutate`, "POST", {
           operations: [{ create: { name: audienceName, description: description ?? "", membershipLifeSpan, ruleBasedUserList: { prepopulationStatus: "REQUESTED", flexibleRuleUserList: { inclusiveRuleOperator: "AND", inclusiveOperands: [] } } } }]
-        }) as any;
+        }, loginCustomerId) as any;
         const audienceId = data.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ audience_id: audienceId, resource_name: data.results?.[0]?.resourceName }) }] };
       } catch (e: any) {
@@ -599,6 +647,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const operations = locations.map((locId: number) => ({
           create: {
             campaign: `customers/${cleanId}/campaigns/${campaignId}`,
@@ -606,7 +655,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             location: { geoTargetConstant: `geoTargetConstants/${locId}` },
           }
         }));
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignCriteria:mutate`, "POST", { operations }) as any;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignCriteria:mutate`, "POST", { operations }, loginCustomerId) as any;
         const criterionIds = (data.results ?? []).map((r: any) => r.resourceName);
         return { content: [{ type: "text" as const, text: JSON.stringify({ criterion_ids: criterionIds, message: `${locations.length} location target(s) set on campaign ${campaignId}.` }) }] };
       } catch (e: any) {
@@ -630,6 +679,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const deviceMap: Record<string, number | undefined> = {
           MOBILE: mobileBidModifier,
           TABLET: tabletBidModifier,
@@ -645,7 +695,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             }
           }));
         if (operations.length === 0) return { content: [{ type: "text" as const, text: "No bid modifiers provided." }] };
-        await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignCriteria:mutate`, "POST", { operations });
+        await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignCriteria:mutate`, "POST", { operations }, loginCustomerId);
         return { content: [{ type: "text" as const, text: `Device bid adjustments applied to campaign ${campaignId}.` }] };
       } catch (e: any) {
         return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
@@ -668,6 +718,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const body: Record<string, any> = {
           language: `languageConstants/${languageId}`,
           geoTargetConstants: (geoTargetIds ?? [2356]).map((id: number) => `geoTargetConstants/${id}`),
@@ -675,7 +726,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
           urlSeed: seedUrl ? { url: seedUrl } : undefined,
           keywordPlanNetwork: "GOOGLE_SEARCH",
         };
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}:generateKeywordIdeas`, "POST", body) as any;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}:generateKeywordIdeas`, "POST", body, loginCustomerId) as any;
         const ideas = (data.results ?? []).slice(0, 30).map((r: any) => ({
           keyword: r.text,
           avgMonthlySearches: r.keywordIdeaMetrics?.avgMonthlySearches ?? 0,
@@ -701,9 +752,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const whereClause = campaignId ? ` WHERE campaign.id = ${campaignId}` : "";
         const query = `SELECT ad_group.id, ad_group.name, ad_group.status, ad_group.cpc_bid_micros, campaign.id, campaign.name FROM ad_group${whereClause} ORDER BY ad_group.name LIMIT 100`;
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }, loginCustomerId) as any[];
         const adGroups = (data[0]?.results ?? []).map((r: any) => ({
           ad_group_id: r.adGroup.id,
           name: r.adGroup.name,
@@ -734,6 +786,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const updates: Record<string, any> = { resourceName: `customers/${cleanId}/campaigns/${campaignId}` };
         const masks: string[] = [];
         if (name) { updates.name = name; masks.push("name"); }
@@ -742,16 +795,16 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         if (masks.length > 0) {
           await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
             operations: [{ update: updates, updateMask: masks.join(",") }]
-          });
+          }, loginCustomerId);
         }
         if (dailyBudgetMicros) {
           const query = `SELECT campaign.campaign_budget FROM campaign WHERE campaign.id = ${campaignId}`;
-          const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+          const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }, loginCustomerId) as any[];
           const budgetRN = budgetData[0]?.results?.[0]?.campaign?.campaignBudget;
           if (budgetRN) {
             await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
               operations: [{ update: { resourceName: budgetRN, amountMicros: dailyBudgetMicros }, updateMask: "amount_micros" }]
-            });
+            }, loginCustomerId);
           }
         }
         return { content: [{ type: "text" as const, text: `Campaign ${campaignId} updated successfully.` }] };
@@ -775,14 +828,15 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       if (!account) return noAccount();
       try {
         const cleanId = customerId.replace(/-/g, "");
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
         const query = `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign_budget.amount_micros FROM campaign JOIN campaign_budget ON campaign.campaign_budget = campaign_budget.resource_name WHERE campaign.id = ${sourceCampaignId}`;
-        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }, loginCustomerId) as any[];
         const source = data[0]?.results?.[0];
         if (!source) throw new Error("Source campaign not found");
         const budgetMicros = newBudgetMicros ?? source.campaignBudget?.amountMicros;
         const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
           operations: [{ create: { name: `${newName} Budget`, amountMicros: budgetMicros, deliveryMethod: "STANDARD" } }]
-        }) as any;
+        }, loginCustomerId) as any;
         const budgetRN = budgetData.results?.[0]?.resourceName;
         const newCampaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
           operations: [{ create: { name: newName, advertisingChannelType: source.campaign.advertisingChannelType, status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), maximizeClicks: {} } }]
