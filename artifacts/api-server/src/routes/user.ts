@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { users, toolCalls, apiKeys } from "@workspace/db";
+import { users, toolCalls, apiKeys, systemAnnouncements } from "@workspace/db";
 import { eq, desc, and, gte, count } from "drizzle-orm";
 import { createHash, randomBytes } from "crypto";
 import { requireSession, getSessionUser } from "../middlewares/sessionAuth.js";
@@ -92,6 +92,14 @@ router.get("/usage", requireSession, async (req, res) => {
     limit: PLAN_LIMITS[user.plan] ?? 15,
     plan: user.plan,
   });
+});
+
+router.get("/announcements", requireSession, async (_req, res) => {
+  const list = await db.select().from(systemAnnouncements)
+    .where(eq(systemAnnouncements.active, true))
+    .orderBy(desc(systemAnnouncements.createdAt))
+    .limit(5);
+  res.json({ announcements: list });
 });
 
 export default router;

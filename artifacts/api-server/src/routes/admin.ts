@@ -1,14 +1,15 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { users, connectedAccounts, apiKeys, toolCalls } from "@workspace/db";
+import { users, connectedAccounts, apiKeys, toolCalls, systemAnnouncements } from "@workspace/db";
 import { eq, desc, count, gte, and, like, sql } from "drizzle-orm";
 import { adminOnly, isAdminUser } from "../middlewares/adminOnly.js";
 import { requireSession } from "../middlewares/sessionAuth.js";
+import { randomUUID } from "crypto";
 
 const router = Router();
 
 const PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
-const PLAN_PRICES: Record<string, number> = { free: 0, plus: 29, pro: 99, max: 299 };
+const PLAN_PRICES: Record<string, number> = { free: 0, plus: 49, pro: 99, max: 199 };
 
 router.get("/check", requireSession, async (req, res) => {
   const userId = req.session?.userId ?? null;
@@ -37,18 +38,12 @@ router.get("/stats", ...adminOnly, async (_req, res) => {
   const platformBreakdown = await db.select({ platform: connectedAccounts.platform, count: count() }).from(connectedAccounts).groupBy(connectedAccounts.platform);
 
   const toolCallsByPlatform = await db.select({ platform: toolCalls.platform, count: count() })
-    .from(toolCalls)
-    .where(gte(toolCalls.createdAt, monthStart))
-    .groupBy(toolCalls.platform);
+    .from(toolCalls).where(gte(toolCalls.createdAt, monthStart)).groupBy(toolCalls.platform);
 
   const toolCallsByStatus = await db.select({ status: toolCalls.status, count: count() })
-    .from(toolCalls)
-    .where(gte(toolCalls.createdAt, monthStart))
-    .groupBy(toolCalls.status);
+    .from(toolCalls).where(gte(toolCalls.createdAt, monthStart)).groupBy(toolCalls.status);
 
-  const mrr = planBreakdown.reduce((sum, row) => {
-    return sum + (PLAN_PRICES[row.plan] ?? 0) * Number(row.count);
-  }, 0);
+  const mrr = planBreakdown.reduce((sum, row) => sum + (PLAN_PRICES[row.plan] ?? 0) * Number(row.count), 0);
 
   res.json({
     overview: {
@@ -75,8 +70,7 @@ router.get("/users", ...adminOnly, async (req, res) => {
   const userList = await db.select().from(users)
     .where(search ? like(users.email, `%${search}%`) : undefined)
     .orderBy(desc(users.createdAt))
-    .limit(limit)
-    .offset(offset);
+    .limit(limit).offset(offset);
 
   const userIds = userList.map((u) => u.id);
 
@@ -115,6 +109,7 @@ router.get("/users", ...adminOnly, async (req, res) => {
   res.json({
     users: userList.map((u) => ({
       ...u,
+      passwordHash: undefined,
       connectedPlatforms: connectionsByUser[u.id] ?? [],
       apiKeyCount: keysByUser[u.id] ?? 0,
       toolCallsThisMonth: callsByUser[u.id] ?? 0,
@@ -129,12 +124,17 @@ router.get("/users", ...adminOnly, async (req, res) => {
 router.patch("/users/:id/plan", ...adminOnly, async (req, res) => {
   const { plan } = req.body;
   if (!["free", "plus", "pro", "max"].includes(plan)) {
-    res.status(400).json({ error: "Invalid plan" });
-    return;
+    res.status(400).json({ error: "Invalid plan" }); return;
   }
   const userId = String(req.params.id);
   await db.update(users).set({ plan, updatedAt: new Date() }).where(eq(users.id, userId));
   res.json({ success: true, plan });
+});
+
+router.patch("/users/:id/reset-calls", ...adminOnly, async (req, res) => {
+  const userId = String(req.params.id);
+  await db.update(users).set({ toolCallsUsed: 0, toolCallsResetAt: new Date(), updatedAt: new Date() }).where(eq(users.id, userId));
+  res.json({ success: true });
 });
 
 router.delete("/users/:id", ...adminOnly, async (req, res) => {
@@ -158,25 +158,130 @@ router.get("/tool-calls", ...adminOnly, async (req, res) => {
   );
 
   const calls = await db.select({
-    id: toolCalls.id,
-    userId: toolCalls.userId,
-    toolName: toolCalls.toolName,
-    platform: toolCalls.platform,
-    status: toolCalls.status,
-    durationMs: toolCalls.durationMs,
-    createdAt: toolCalls.createdAt,
-    userEmail: users.email,
-    userPlan: users.plan,
+    id: toolCalls.id, userId: toolCalls.userId, toolName: toolCalls.toolName,
+    platform: toolCalls.platform, status: toolCalls.status,
+    durationMs: toolCalls.durationMs, createdAt: toolCalls.createdAt,
+    userEmail: users.email, userPlan: users.plan,
   }).from(toolCalls)
     .leftJoin(users, eq(toolCalls.userId, users.id))
     .where(where)
     .orderBy(desc(toolCalls.createdAt))
-    .limit(limit)
-    .offset(offset);
+    .limit(limit).offset(offset);
 
   const [total] = await db.select({ count: count() }).from(toolCalls).where(where);
 
   res.json({ toolCalls: calls, total: Number(total.count), limit, offset });
+});
+
+router.get("/payments", ...adminOnly, async (_req, res) => {
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
+  const planBreakdown = await db.select({ plan: users.plan, count: count() }).from(users).groupBy(users.plan);
+
+  const lastMonthBreakdown = await db.select({ plan: users.plan, count: count() })
+    .from(users)
+    .where(sql`${users.createdAt} < ${monthStart}`)
+    .groupBy(users.plan);
+
+  const paidUsers = await db.select({
+    id: users.id, email: users.email, name: users.name,
+    plan: users.plan, toolCallsUsed: users.toolCallsUsed, createdAt: users.createdAt,
+  }).from(users)
+    .where(sql`${users.plan} != 'free'`)
+    .orderBy(desc(users.createdAt));
+
+  const recentSignups = await db.select({
+    id: users.id, email: users.email, name: users.name,
+    plan: users.plan, createdAt: users.createdAt,
+  }).from(users)
+    .where(gte(users.createdAt, monthStart))
+    .orderBy(desc(users.createdAt))
+    .limit(20);
+
+  const mrr = planBreakdown.reduce((sum, r) => sum + (PLAN_PRICES[r.plan] ?? 0) * Number(r.count), 0);
+  const lastMrr = lastMonthBreakdown.reduce((sum, r) => sum + (PLAN_PRICES[r.plan] ?? 0) * Number(r.count), 0);
+
+  const planPrices = PLAN_PRICES;
+  const planLimits = PLAN_LIMITS;
+
+  res.json({
+    mrr, lastMrr, arr: mrr * 12,
+    planBreakdown: planBreakdown.map((r) => ({
+      plan: r.plan, count: Number(r.count),
+      revenue: (PLAN_PRICES[r.plan] ?? 0) * Number(r.count),
+      price: PLAN_PRICES[r.plan] ?? 0,
+    })),
+    paidUsers,
+    recentSignups,
+    planPrices,
+    planLimits,
+  });
+});
+
+router.get("/payment-settings", ...adminOnly, (_req, res) => {
+  res.json({
+    stripe: {
+      configured: !!(process.env.STRIPE_SECRET_KEY),
+      webhookConfigured: !!(process.env.STRIPE_WEBHOOK_SECRET),
+      priceIds: {
+        plus: process.env.STRIPE_PLUS_PRICE_ID ?? null,
+        pro: process.env.STRIPE_PRO_PRICE_ID ?? null,
+        max: process.env.STRIPE_MAX_PRICE_ID ?? null,
+      },
+    },
+    pricing: {
+      free: { price: 0, calls: 15, label: "Free" },
+      plus: { price: 49, calls: 150, label: "Plus" },
+      pro: { price: 99, calls: 600, label: "Pro" },
+      max: { price: 199, calls: 3000, label: "Max" },
+    },
+    emailService: {
+      configured: !!(process.env.SMTP_HOST || process.env.SENDGRID_API_KEY || process.env.RESEND_API_KEY),
+      provider: process.env.SMTP_HOST ? "SMTP" : process.env.SENDGRID_API_KEY ? "SendGrid" : process.env.RESEND_API_KEY ? "Resend" : null,
+    },
+  });
+});
+
+router.get("/announcements", ...adminOnly, async (_req, res) => {
+  const list = await db.select().from(systemAnnouncements).orderBy(desc(systemAnnouncements.createdAt)).limit(50);
+  res.json({ announcements: list });
+});
+
+router.post("/announcements", ...adminOnly, async (req, res) => {
+  const { title, message, type } = req.body;
+  if (!title || !message) { res.status(400).json({ error: "title and message are required" }); return; }
+  const validTypes = ["info", "warning", "success", "error"];
+  const announcementType = validTypes.includes(type) ? type : "info";
+
+  const [created] = await db.insert(systemAnnouncements).values({
+    id: randomUUID(),
+    title: String(title),
+    message: String(message),
+    type: announcementType,
+    active: true,
+  }).returning();
+
+  res.json({ announcement: created });
+});
+
+router.patch("/announcements/:id", ...adminOnly, async (req, res) => {
+  const id = String(req.params.id);
+  const { active, title, message, type } = req.body;
+  const updates: Record<string, any> = {};
+  if (active !== undefined) updates.active = Boolean(active);
+  if (title !== undefined) updates.title = String(title);
+  if (message !== undefined) updates.message = String(message);
+  if (type !== undefined) updates.type = type;
+  await db.update(systemAnnouncements).set(updates).where(eq(systemAnnouncements.id, id));
+  res.json({ success: true });
+});
+
+router.delete("/announcements/:id", ...adminOnly, async (req, res) => {
+  const id = String(req.params.id);
+  await db.delete(systemAnnouncements).where(eq(systemAnnouncements.id, id));
+  res.json({ success: true });
 });
 
 router.get("/mcp-tools", ...adminOnly, async (_req, res) => {

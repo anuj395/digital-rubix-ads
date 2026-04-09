@@ -4,15 +4,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import {
   Users, Activity, Zap, DollarSign, Globe, TrendingUp,
-  Trash2, Search, RefreshCw, ChevronLeft, ChevronRight, Server, CheckCircle, XCircle, Clock
+  Trash2, Search, RefreshCw, ChevronLeft, ChevronRight, Server, CheckCircle, XCircle, Clock,
+  CreditCard, Bell, Settings, Mail, AlertTriangle, Info, CheckCircle2, Send, ToggleLeft, ToggleRight, RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const TABS = ["Overview", "Users", "Tool Calls", "MCP Tools"] as const;
+const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Alerts", "Tool Calls", "MCP Tools"] as const;
 type Tab = typeof TABS[number];
 
 const PLATFORM_ICONS: Record<string, string> = {
@@ -24,11 +26,21 @@ const PLAN_COLORS: Record<string, string> = {
   pro: "bg-purple-500/20 text-purple-400",
   max: "bg-amber-500/20 text-amber-400",
 };
+const ALERT_STYLES: Record<string, { icon: any; color: string }> = {
+  info: { icon: Info, color: "bg-blue-500/10 text-blue-600 border-blue-200" },
+  warning: { icon: AlertTriangle, color: "bg-amber-500/10 text-amber-600 border-amber-200" },
+  success: { icon: CheckCircle2, color: "bg-green-500/10 text-green-600 border-green-200" },
+  error: { icon: XCircle, color: "bg-red-500/10 text-red-600 border-red-200" },
+};
 const STATUS_ICONS: Record<string, React.ReactNode> = {
   success: <CheckCircle className="w-3.5 h-3.5 text-green-500" />,
   error: <XCircle className="w-3.5 h-3.5 text-red-500" />,
   rate_limited: <Clock className="w-3.5 h-3.5 text-amber-500" />,
 };
+
+function apiFetch(path: string, opts?: RequestInit) {
+  return fetch(path, { credentials: "include", headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) }, ...opts });
+}
 
 function KpiCard({ icon: Icon, label, value, sub, color }: { icon: any; label: string; value: string | number; sub?: string; color?: string }) {
   return (
@@ -52,7 +64,7 @@ function KpiCard({ icon: Icon, label, value, sub, color }: { icon: any; label: s
 function OverviewTab() {
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "stats"],
-    queryFn: () => fetch("/api/admin/stats").then((r) => r.json()),
+    queryFn: () => apiFetch("/api/admin/stats").then((r) => r.json()),
     refetchInterval: 30000,
   });
 
@@ -99,6 +111,7 @@ function OverviewTab() {
                 <span className="text-sm font-medium">{row.count}</span>
               </div>
             ))}
+            {(data?.platformBreakdown ?? []).length === 0 && <p className="text-sm text-muted-foreground">No connections yet</p>}
           </CardContent>
         </Card>
 
@@ -111,15 +124,7 @@ function OverviewTab() {
                 <span className="text-sm font-medium">{row.count}</span>
               </div>
             ))}
-            {(data?.toolCallsByPlatform ?? []).map((row: any) => (
-              <div key={row.platform} className="flex items-center justify-between">
-                <span className="text-sm flex items-center gap-2">
-                  <span>{PLATFORM_ICONS[row.platform] ?? "❓"}</span>
-                  <span className="text-muted-foreground">{row.platform}</span>
-                </span>
-                <span className="text-sm font-medium">{row.count}</span>
-              </div>
-            ))}
+            {(data?.toolCallsByStatus ?? []).length === 0 && <p className="text-sm text-muted-foreground">No tool calls yet</p>}
           </CardContent>
         </Card>
       </div>
@@ -136,17 +141,23 @@ function UsersTab() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "users", search, offset],
-    queryFn: () => fetch(`/api/admin/users?search=${encodeURIComponent(search)}&limit=${limit}&offset=${offset}`).then((r) => r.json()),
+    queryFn: () => apiFetch(`/api/admin/users?search=${encodeURIComponent(search)}&limit=${limit}&offset=${offset}`).then((r) => r.json()),
   });
 
   const planMutation = useMutation({
     mutationFn: ({ id, plan }: { id: string; plan: string }) =>
-      fetch(`/api/admin/users/${id}/plan`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan }) }),
+      apiFetch(`/api/admin/users/${id}/plan`, { method: "PATCH", body: JSON.stringify({ plan }) }),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["admin"] }); toast({ title: "Plan updated" }); },
+    onError: () => toast({ title: "Failed to update plan", variant: "destructive" }),
+  });
+
+  const resetMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/admin/users/${id}/reset-calls`, { method: "PATCH" }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["admin"] }); toast({ title: "Tool calls reset to 0" }); },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => fetch(`/api/admin/users/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => apiFetch(`/api/admin/users/${id}`, { method: "DELETE" }),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["admin"] }); toast({ title: "User deleted" }); },
   });
 
@@ -174,7 +185,7 @@ function UsersTab() {
                 <th className="px-4 py-3 font-medium text-muted-foreground">Connected</th>
                 <th className="px-4 py-3 font-medium text-muted-foreground">Calls/mo</th>
                 <th className="px-4 py-3 font-medium text-muted-foreground">Joined</th>
-                <th className="px-4 py-3 font-medium text-muted-foreground w-12"></th>
+                <th className="px-4 py-3 font-medium text-muted-foreground w-20"></th>
               </tr>
             </thead>
             <tbody>
@@ -188,9 +199,7 @@ function UsersTab() {
                   </td>
                   <td className="px-4 py-3">
                     <Select value={u.plan} onValueChange={(plan) => planMutation.mutate({ id: u.id, plan })}>
-                      <SelectTrigger className="h-7 w-24 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
+                      <SelectTrigger className="h-7 w-24 text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {["free", "plus", "pro", "max"].map((p) => (
                           <SelectItem key={p} value={p} className="text-xs capitalize">{p}</SelectItem>
@@ -215,7 +224,15 @@ function UsersTab() {
                   <td className="px-4 py-3 text-muted-foreground text-xs">
                     {new Date(u.createdAt).toLocaleDateString()}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 flex gap-1">
+                    <Button
+                      size="sm" variant="ghost"
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                      title="Reset tool calls"
+                      onClick={() => resetMutation.mutate(u.id)}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </Button>
                     <Button
                       size="sm" variant="ghost"
                       className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
@@ -248,6 +265,370 @@ function UsersTab() {
   );
 }
 
+function PaymentsTab() {
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "payments"],
+    queryFn: () => apiFetch("/api/admin/payments").then((r) => r.json()),
+    refetchInterval: 60000,
+  });
+
+  if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading payment data…</div>;
+
+  const mrrGrowth = data?.lastMrr > 0 ? (((data?.mrr - data?.lastMrr) / data?.lastMrr) * 100).toFixed(1) : null;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <KpiCard icon={DollarSign} label="Monthly Revenue (MRR)" value={`$${data?.mrr ?? 0}`} sub={mrrGrowth ? `${mrrGrowth}% vs last month` : "first month"} color="bg-green-500/10" />
+        <KpiCard icon={TrendingUp} label="Annual Run Rate (ARR)" value={`$${data?.arr ?? 0}`} sub="based on current MRR" color="bg-blue-500/10" />
+        <KpiCard icon={Users} label="Paid Users" value={(data?.paidUsers ?? []).length} sub="plus / pro / max plans" color="bg-purple-500/10" />
+        <KpiCard icon={CreditCard} label="Avg Revenue / User" value={`$${(data?.paidUsers ?? []).length > 0 ? ((data?.mrr ?? 0) / (data?.paidUsers ?? []).length).toFixed(0) : 0}`} sub="ARPU (paid)" color="bg-amber-500/10" />
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-4">
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Revenue by Plan</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            {(data?.planBreakdown ?? []).map((row: any) => (
+              <div key={row.plan} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Badge className={cn("capitalize text-xs", PLAN_COLORS[row.plan])}>{row.plan}</Badge>
+                  <span className="text-xs text-muted-foreground">{row.count} users × ${row.price}/mo</span>
+                </div>
+                <span className="text-sm font-semibold">${row.revenue}/mo</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">New Signups This Month</CardTitle></CardHeader>
+          <CardContent>
+            {(data?.recentSignups ?? []).length === 0 ? (
+              <p className="text-sm text-muted-foreground">No new signups this month</p>
+            ) : (
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {(data?.recentSignups ?? []).map((u: any) => (
+                  <div key={u.id} className="flex items-center justify-between text-sm">
+                    <div>
+                      <p className="font-medium truncate max-w-[180px]">{u.email}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(u.createdAt).toLocaleDateString()}</p>
+                    </div>
+                    <Badge className={cn("capitalize text-xs", PLAN_COLORS[u.plan])}>{u.plan}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Paid Users</CardTitle></CardHeader>
+        <CardContent>
+          {(data?.paidUsers ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">No paid users yet</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left">
+                    <th className="pb-2 font-medium text-muted-foreground">User</th>
+                    <th className="pb-2 font-medium text-muted-foreground">Plan</th>
+                    <th className="pb-2 font-medium text-muted-foreground">Revenue/mo</th>
+                    <th className="pb-2 font-medium text-muted-foreground">Tool Calls</th>
+                    <th className="pb-2 font-medium text-muted-foreground">Joined</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.paidUsers ?? []).map((u: any) => (
+                    <tr key={u.id} className="border-b last:border-0">
+                      <td className="py-2">
+                        <p className="font-medium truncate max-w-[180px]">{u.name || u.email}</p>
+                        <p className="text-xs text-muted-foreground">{u.email}</p>
+                      </td>
+                      <td className="py-2"><Badge className={cn("capitalize text-xs", PLAN_COLORS[u.plan])}>{u.plan}</Badge></td>
+                      <td className="py-2 font-semibold">${data?.planPrices?.[u.plan] ?? 0}</td>
+                      <td className="py-2 text-muted-foreground">{u.toolCallsUsed}</td>
+                      <td className="py-2 text-xs text-muted-foreground">{new Date(u.createdAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function PaymentSettingsTab() {
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "payment-settings"],
+    queryFn: () => apiFetch("/api/admin/payment-settings").then((r) => r.json()),
+  });
+
+  if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading settings…</div>;
+
+  const stripe = data?.stripe ?? {};
+  const pricing = data?.pricing ?? {};
+  const email = data?.emailService ?? {};
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <CreditCard className="w-4 h-4" /> Stripe Integration
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-sm">API Key (STRIPE_SECRET_KEY)</p>
+              <p className="text-xs text-muted-foreground">Required to charge customers</p>
+            </div>
+            {stripe.configured ? (
+              <Badge className="bg-green-500/20 text-green-600 border-green-300"><CheckCircle2 className="w-3 h-3 mr-1" />Configured</Badge>
+            ) : (
+              <Badge className="bg-red-500/20 text-red-600 border-red-300"><XCircle className="w-3 h-3 mr-1" />Not set</Badge>
+            )}
+          </div>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-sm">Webhook Secret (STRIPE_WEBHOOK_SECRET)</p>
+              <p className="text-xs text-muted-foreground">Required to handle payment events</p>
+            </div>
+            {stripe.webhookConfigured ? (
+              <Badge className="bg-green-500/20 text-green-600 border-green-300"><CheckCircle2 className="w-3 h-3 mr-1" />Configured</Badge>
+            ) : (
+              <Badge className="bg-red-500/20 text-red-600 border-red-300"><XCircle className="w-3 h-3 mr-1" />Not set</Badge>
+            )}
+          </div>
+          <div className="border-t pt-4 space-y-2">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Stripe Price IDs</p>
+            {["plus", "pro", "max"].map((plan) => (
+              <div key={plan} className="flex items-center justify-between">
+                <span className="text-sm capitalize">{plan} Plan (STRIPE_{plan.toUpperCase()}_PRICE_ID)</span>
+                {stripe.priceIds?.[plan] ? (
+                  <span className="font-mono text-xs text-muted-foreground">{stripe.priceIds[plan]}</span>
+                ) : (
+                  <span className="text-xs text-red-500">Not configured</span>
+                )}
+              </div>
+            ))}
+          </div>
+          {!stripe.configured && (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+              Add <code className="font-mono bg-amber-100 px-1 rounded">STRIPE_SECRET_KEY</code>, <code className="font-mono bg-amber-100 px-1 rounded">STRIPE_WEBHOOK_SECRET</code>, and price IDs to the Replit Secrets tab to enable payments.
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <DollarSign className="w-4 h-4" /> Pricing Configuration
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {Object.entries(pricing).map(([plan, cfg]: [string, any]) => (
+              <div key={plan} className={cn("rounded-lg border p-4", plan === "free" ? "bg-muted/30" : "bg-blue-50/50 border-blue-200")}>
+                <p className="font-semibold capitalize text-sm">{cfg.label}</p>
+                <p className="text-2xl font-bold mt-1">${cfg.price}<span className="text-sm font-normal text-muted-foreground">/mo</span></p>
+                <p className="text-xs text-muted-foreground mt-1">{cfg.calls.toLocaleString()} tool calls/month</p>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Mail className="w-4 h-4" /> Email Service
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-sm">Email Provider</p>
+              <p className="text-xs text-muted-foreground">Used for welcome emails and alerts</p>
+            </div>
+            {email.configured ? (
+              <Badge className="bg-green-500/20 text-green-600 border-green-300"><CheckCircle2 className="w-3 h-3 mr-1" />{email.provider} configured</Badge>
+            ) : (
+              <Badge className="bg-red-500/20 text-red-600 border-red-300"><XCircle className="w-3 h-3 mr-1" />Not configured</Badge>
+            )}
+          </div>
+          {!email.configured && (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800 space-y-1">
+              <p className="font-medium">Configure one of these email providers:</p>
+              <ul className="list-disc list-inside space-y-0.5 text-xs">
+                <li>Resend: Add <code className="font-mono bg-amber-100 px-1 rounded">RESEND_API_KEY</code></li>
+                <li>SendGrid: Add <code className="font-mono bg-amber-100 px-1 rounded">SENDGRID_API_KEY</code></li>
+                <li>SMTP: Add <code className="font-mono bg-amber-100 px-1 rounded">SMTP_HOST</code>, <code className="font-mono bg-amber-100 px-1 rounded">SMTP_USER</code>, <code className="font-mono bg-amber-100 px-1 rounded">SMTP_PASS</code></li>
+              </ul>
+            </div>
+          )}
+
+          <div className="border-t pt-4">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Welcome Email Template Preview</p>
+            <div className="border rounded-lg p-4 bg-muted/30 text-sm space-y-2">
+              <p className="font-bold">Welcome to Digital Rubix Ads Campaigns! 🚀</p>
+              <p className="text-muted-foreground">Your account is ready. Connect your ad platforms (Google Ads, Meta, LinkedIn, TikTok) and start managing campaigns with Claude, ChatGPT, or any AI assistant.</p>
+              <p className="text-muted-foreground">Get started at: <span className="text-blue-600">your-domain.com/dashboard</span></p>
+              <p className="text-xs text-muted-foreground border-t pt-2 mt-2">Free plan: 15 tool calls/month. Upgrade anytime for more.</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function AlertsTab() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [type, setType] = useState("info");
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "announcements"],
+    queryFn: () => apiFetch("/api/admin/announcements").then((r) => r.json()),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () => apiFetch("/api/admin/announcements", { method: "POST", body: JSON.stringify({ title, message, type }) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin", "announcements"] });
+      toast({ title: "Alert created and published" });
+      setTitle(""); setMessage(""); setType("info");
+    },
+    onError: () => toast({ title: "Failed to create alert", variant: "destructive" }),
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      apiFetch(`/api/admin/announcements/${id}`, { method: "PATCH", body: JSON.stringify({ active }) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "announcements"] }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/admin/announcements/${id}`, { method: "DELETE" }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["admin", "announcements"] }); toast({ title: "Alert deleted" }); },
+  });
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Send className="w-4 h-4" /> Create New Alert
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Alert Title</label>
+              <Input placeholder="e.g. Scheduled maintenance tonight" value={title} onChange={(e) => setTitle(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Alert Type</label>
+              <Select value={type} onValueChange={setType}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="info">ℹ️ Info</SelectItem>
+                  <SelectItem value="warning">⚠️ Warning</SelectItem>
+                  <SelectItem value="success">✅ Success</SelectItem>
+                  <SelectItem value="error">🚨 Error</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Message</label>
+            <Textarea placeholder="Write the announcement message for all users…" value={message} onChange={(e) => setMessage(e.target.value)} rows={3} />
+          </div>
+          {title && message && (
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground font-medium">Preview</p>
+              <div className={cn("rounded-lg border p-3 text-sm flex items-start gap-2", ALERT_STYLES[type]?.color)}>
+                {(() => { const S = ALERT_STYLES[type]?.icon ?? Info; return <S className="w-4 h-4 mt-0.5 shrink-0" />; })()}
+                <div>
+                  <p className="font-medium">{title}</p>
+                  <p className="text-sm opacity-90 mt-0.5">{message}</p>
+                </div>
+              </div>
+            </div>
+          )}
+          <Button
+            className="bg-blue-600 hover:bg-blue-700 text-white"
+            onClick={() => createMutation.mutate()}
+            disabled={!title || !message || createMutation.isPending}
+          >
+            <Bell className="w-4 h-4 mr-2" />
+            Publish Alert to All Users
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Bell className="w-4 h-4" /> Published Alerts
+            <Badge variant="outline" className="ml-auto text-xs">{(data?.announcements ?? []).length} total</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="text-center py-8 text-muted-foreground">Loading…</div>
+          ) : (data?.announcements ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-8">No alerts yet. Create one above.</p>
+          ) : (
+            <div className="space-y-3">
+              {(data?.announcements ?? []).map((a: any) => (
+                <div key={a.id} className={cn("rounded-lg border p-3 flex items-start gap-3", a.active ? ALERT_STYLES[a.type]?.color : "bg-muted/30 border-muted text-muted-foreground")}>
+                  {(() => { const S = ALERT_STYLES[a.type]?.icon ?? Info; return <S className="w-4 h-4 mt-0.5 shrink-0" />; })()}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="font-medium text-sm">{a.title}</p>
+                      <Badge variant="outline" className={cn("text-xs", a.active ? "border-current" : "")}>{a.active ? "Active" : "Inactive"}</Badge>
+                    </div>
+                    <p className="text-sm opacity-90 mt-0.5">{a.message}</p>
+                    <p className="text-xs opacity-60 mt-1">{new Date(a.createdAt).toLocaleString()}</p>
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    <Button
+                      size="sm" variant="ghost"
+                      className="h-7 w-7 p-0"
+                      title={a.active ? "Deactivate" : "Activate"}
+                      onClick={() => toggleMutation.mutate({ id: a.id, active: !a.active })}
+                    >
+                      {a.active ? <ToggleRight className="w-4 h-4 text-green-600" /> : <ToggleLeft className="w-4 h-4 text-muted-foreground" />}
+                    </Button>
+                    <Button
+                      size="sm" variant="ghost"
+                      className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10"
+                      onClick={() => { if (confirm("Delete this alert?")) deleteMutation.mutate(a.id); }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function ToolCallsTab() {
   const [platform, setPlatform] = useState("all");
   const [status, setStatus] = useState("all");
@@ -260,7 +641,7 @@ function ToolCallsTab() {
       const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
       if (platform !== "all") params.set("platform", platform);
       if (status !== "all") params.set("status", status);
-      return fetch(`/api/admin/tool-calls?${params}`).then((r) => r.json());
+      return apiFetch(`/api/admin/tool-calls?${params}`).then((r) => r.json());
     },
     refetchInterval: 15000,
   });
@@ -314,9 +695,7 @@ function ToolCallsTab() {
                     {tc.platform && <span className="text-base">{PLATFORM_ICONS[tc.platform] ?? "📊"}</span>}
                   </td>
                   <td className="px-4 py-2.5 text-xs text-muted-foreground truncate max-w-[160px]">
-                    <span className={cn("mr-1.5 inline-flex", PLAN_COLORS[tc.userPlan ?? "free"])}>
-                      <Badge className={cn("text-[10px] px-1 py-0", PLAN_COLORS[tc.userPlan ?? "free"])}>{tc.userPlan}</Badge>
-                    </span>
+                    <Badge className={cn("text-[10px] px-1 py-0 mr-1.5", PLAN_COLORS[tc.userPlan ?? "free"])}>{tc.userPlan}</Badge>
                     {tc.userEmail ?? tc.userId}
                   </td>
                   <td className="px-4 py-2.5 text-xs text-muted-foreground">{tc.durationMs ? `${tc.durationMs}ms` : "—"}</td>
@@ -347,7 +726,7 @@ function ToolCallsTab() {
 function McpToolsTab() {
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "mcp-tools"],
-    queryFn: () => fetch("/api/admin/mcp-tools").then((r) => r.json()),
+    queryFn: () => apiFetch("/api/admin/mcp-tools").then((r) => r.json()),
   });
 
   if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading…</div>;
@@ -412,12 +791,17 @@ function McpToolsTab() {
   );
 }
 
+const TAB_ICONS: Record<string, any> = {
+  "Overview": TrendingUp, "Users": Users, "Payments": DollarSign,
+  "Payment Settings": Settings, "Alerts": Bell, "Tool Calls": Activity, "MCP Tools": Server,
+};
+
 export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
 
   const { data: checkData, isLoading: checkLoading } = useQuery({
     queryKey: ["admin", "check"],
-    queryFn: () => fetch("/api/admin/check").then((r) => r.json()),
+    queryFn: () => apiFetch("/api/admin/check").then((r) => r.json()),
   });
 
   if (checkLoading) return <div className="flex items-center justify-center h-48 text-muted-foreground">Verifying access…</div>;
@@ -444,26 +828,33 @@ export default function AdminPage() {
         <Badge className="bg-red-500/20 text-red-400 border-red-500/30 text-xs px-3 py-1">Super Admin</Badge>
       </div>
 
-      <div className="flex gap-1 border-b">
-        {TABS.map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={cn(
-              "px-4 py-2.5 text-sm font-medium border-b-2 transition-colors",
-              activeTab === tab
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {tab}
-          </button>
-        ))}
+      <div className="flex gap-0.5 border-b overflow-x-auto">
+        {TABS.map((tab) => {
+          const Icon = TAB_ICONS[tab];
+          return (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={cn(
+                "px-3 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5",
+                activeTab === tab
+                  ? "border-blue-600 text-blue-600"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {Icon && <Icon className="w-3.5 h-3.5" />}
+              {tab}
+            </button>
+          );
+        })}
       </div>
 
       <div>
         {activeTab === "Overview" && <OverviewTab />}
         {activeTab === "Users" && <UsersTab />}
+        {activeTab === "Payments" && <PaymentsTab />}
+        {activeTab === "Payment Settings" && <PaymentSettingsTab />}
+        {activeTab === "Alerts" && <AlertsTab />}
         {activeTab === "Tool Calls" && <ToolCallsTab />}
         {activeTab === "MCP Tools" && <McpToolsTab />}
       </div>
