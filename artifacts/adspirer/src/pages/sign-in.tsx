@@ -60,13 +60,23 @@ export default function SignInPage() {
     if (errKey && ERROR_MESSAGES[errKey]) setError(ERROR_MESSAGES[errKey]);
   }, []);
 
+  const getRedirectTarget = () => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("redirect") ?? null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
       await signIn(email, password);
-      setLocation("/dashboard");
+      const redirect = getRedirectTarget();
+      if (redirect) {
+        window.location.href = redirect;
+      } else {
+        setLocation("/dashboard");
+      }
     } catch (err: any) {
       setError(err.message ?? "Sign in failed");
     } finally {

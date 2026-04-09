@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import path from "path";
 import fs from "fs";
 import router from "./routes/index.js";
+import oauthServerRouter from "./routes/oauth-server.js";
 import { logger } from "./lib/logger.js";
 import { handleMcpSse, handleMcpMessage } from "./mcp/server.js";
 
@@ -57,6 +58,7 @@ app.use(session({
 }));
 
 app.use("/api", router);
+app.use("/", oauthServerRouter);
 
 app.get("/mcp/sse", (req, res) => { handleMcpSse(req, res); });
 app.post("/mcp/message", (req, res) => { handleMcpMessage(req, res); });
