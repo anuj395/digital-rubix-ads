@@ -337,6 +337,121 @@ router.delete("/announcements/:id", ...adminOnly, async (req, res) => {
   res.json({ success: true });
 });
 
+router.get("/integrations", ...adminOnly, (_req, res) => {
+  const BASE = (process.env.PUBLIC_URL ?? "https://your-domain.com").replace(/\/$/, "");
+  const bool = (k: string) => !!(process.env[k]);
+  res.json({
+    baseUrl: BASE,
+    socialLogin: {
+      google: {
+        name: "Google",
+        configured: bool("GOOGLE_CLIENT_ID") && bool("GOOGLE_CLIENT_SECRET"),
+        envVars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+        callbackUrl: `${BASE}/api/auth/social/google/callback`,
+        consoleUrl: "https://console.cloud.google.com/apis/credentials",
+        scopes: "openid email profile",
+        note: "Create an OAuth 2.0 Client ID (Web application type). Add the callback URL to Authorized redirect URIs.",
+      },
+      facebook: {
+        name: "Facebook / Meta",
+        configured: bool("META_APP_ID") && bool("META_APP_SECRET"),
+        envVars: ["META_APP_ID", "META_APP_SECRET"],
+        callbackUrl: `${BASE}/api/auth/social/facebook/callback`,
+        consoleUrl: "https://developers.facebook.com/apps",
+        scopes: "email, public_profile",
+        note: "Create a Meta App (Consumer type). Add Facebook Login product. Set Valid OAuth Redirect URIs.",
+      },
+      linkedin: {
+        name: "LinkedIn",
+        configured: bool("LINKEDIN_CLIENT_ID") && bool("LINKEDIN_CLIENT_SECRET"),
+        envVars: ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"],
+        callbackUrl: `${BASE}/api/auth/social/linkedin/callback`,
+        consoleUrl: "https://www.linkedin.com/developers/apps",
+        scopes: "openid email profile",
+        note: "Create a LinkedIn App. Request access to Sign In with LinkedIn using OpenID Connect product.",
+      },
+    },
+    adPlatforms: {
+      google_ads: {
+        name: "Google Ads",
+        configured: bool("GOOGLE_CLIENT_ID") && bool("GOOGLE_CLIENT_SECRET"),
+        envVars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+        callbackUrl: `${BASE}/api/oauth/google/callback`,
+        consoleUrl: "https://console.cloud.google.com/apis/credentials",
+        sharedWithSocial: true,
+        note: "Same OAuth credentials as Google Social Login. Enable Google Ads API in Cloud Console. Requires adwords scope (added automatically).",
+        extraSteps: ["Enable 'Google Ads API' in API Library", "Set authorized redirect URI for ad platform callback too"],
+      },
+      meta_ads: {
+        name: "Meta / Facebook Ads",
+        configured: bool("META_APP_ID") && bool("META_APP_SECRET"),
+        envVars: ["META_APP_ID", "META_APP_SECRET"],
+        callbackUrl: `${BASE}/api/oauth/meta/callback`,
+        consoleUrl: "https://developers.facebook.com/apps",
+        sharedWithSocial: true,
+        note: "Same app as Facebook Social Login. Add Marketing API product to your app. Requires ads_management, ads_read permissions.",
+        extraSteps: ["Add 'Marketing API' product to your Facebook app", "Request ads_management and ads_read permissions"],
+      },
+      linkedin_ads: {
+        name: "LinkedIn Ads",
+        configured: bool("LINKEDIN_CLIENT_ID") && bool("LINKEDIN_CLIENT_SECRET"),
+        envVars: ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"],
+        callbackUrl: `${BASE}/api/oauth/linkedin/callback`,
+        consoleUrl: "https://www.linkedin.com/developers/apps",
+        sharedWithSocial: true,
+        note: "Same app as LinkedIn Social Login. Request access to Advertising API product. Add r_ads and rw_ads scopes.",
+        extraSteps: ["Request 'Advertising API' access in LinkedIn app products", "Add r_ads and rw_ads to OAuth scopes"],
+      },
+      tiktok_ads: {
+        name: "TikTok Ads",
+        configured: bool("TIKTOK_APP_ID") && bool("TIKTOK_APP_SECRET"),
+        envVars: ["TIKTOK_APP_ID", "TIKTOK_APP_SECRET"],
+        callbackUrl: `${BASE}/api/oauth/tiktok/callback`,
+        consoleUrl: "https://business.tiktok.com/",
+        sharedWithSocial: false,
+        note: "Register a TikTok for Business app. Apply for Marketing API access. Set redirect URL in App Settings.",
+        extraSteps: ["Apply for TikTok Marketing API access (may take a few days)", "Add redirect URL in TikTok Business Center app settings"],
+      },
+    },
+    payments: {
+      stripe: {
+        name: "Stripe",
+        logo: "stripe",
+        configured: bool("STRIPE_SECRET_KEY"),
+        webhookConfigured: bool("STRIPE_WEBHOOK_SECRET"),
+        priceIds: { plus: bool("STRIPE_PLUS_PRICE_ID"), pro: bool("STRIPE_PRO_PRICE_ID"), max: bool("STRIPE_MAX_PRICE_ID") },
+        webhookUrl: `${BASE}/api/payments/stripe/webhook`,
+        envVars: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PLUS_PRICE_ID", "STRIPE_PRO_PRICE_ID", "STRIPE_MAX_PRICE_ID"],
+        consoleUrl: "https://dashboard.stripe.com",
+        note: "Get Secret Key from Stripe Dashboard → Developers → API Keys. Create recurring Products/Prices for Plus, Pro, Max plans and copy the price_xxx IDs. Set up a webhook endpoint pointing to the URL above.",
+        modes: "Supports test mode (sk_test_) and live mode (sk_live_)",
+      },
+      razorpay: {
+        name: "Razorpay",
+        logo: "razorpay",
+        configured: bool("RAZORPAY_KEY_ID") && bool("RAZORPAY_KEY_SECRET"),
+        webhookConfigured: bool("RAZORPAY_WEBHOOK_SECRET"),
+        webhookUrl: `${BASE}/api/payments/razorpay/webhook`,
+        envVars: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
+        consoleUrl: "https://dashboard.razorpay.com",
+        note: "Recommended for Indian market (supports UPI, cards, net banking). Get credentials from Razorpay Dashboard → Settings → API Keys. Create a webhook pointing to the URL above with subscription events.",
+        modes: "Use rzp_test_ keys for testing, rzp_live_ for production",
+      },
+      paypal: {
+        name: "PayPal",
+        logo: "paypal",
+        configured: bool("PAYPAL_CLIENT_ID") && bool("PAYPAL_CLIENT_SECRET"),
+        webhookConfigured: bool("PAYPAL_WEBHOOK_ID"),
+        webhookUrl: `${BASE}/api/payments/paypal/webhook`,
+        envVars: ["PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET", "PAYPAL_WEBHOOK_ID"],
+        consoleUrl: "https://developer.paypal.com/dashboard",
+        note: "Create an app at PayPal Developer Console. Use Sandbox credentials for testing. Subscribe to PAYMENT.CAPTURE.COMPLETED and BILLING.SUBSCRIPTION events on the webhook.",
+        modes: "Sandbox credentials for test, Live credentials for production",
+      },
+    },
+  });
+});
+
 router.get("/mcp-tools", ...adminOnly, async (_req, res) => {
   const toolsByPlatform = {
     "google_ads": [

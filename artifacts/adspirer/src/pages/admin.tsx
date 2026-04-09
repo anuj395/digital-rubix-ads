@@ -9,12 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import {
   Users, Activity, Zap, DollarSign, Globe, TrendingUp,
-  Trash2, Search, RefreshCw, ChevronLeft, ChevronRight, Server, CheckCircle, XCircle, Clock,
+  Trash2, Search, ChevronLeft, ChevronRight, Server, CheckCircle, XCircle, Clock,
   CreditCard, Bell, Settings, Mail, AlertTriangle, Info, CheckCircle2, Send, ToggleLeft, ToggleRight, RotateCcw,
+  Key, ExternalLink, Copy, Link2, ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Alerts", "Tool Calls", "MCP Tools"] as const;
+const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Integrations", "Alerts", "Tool Calls", "MCP Tools"] as const;
 type Tab = typeof TABS[number];
 
 const PLATFORM_ICONS: Record<string, string> = {
@@ -878,9 +879,291 @@ function McpToolsTab() {
   );
 }
 
+function CopyButton({ value }: { value: string }) {
+  const { toast } = useToast();
+  return (
+    <button
+      onClick={() => { navigator.clipboard.writeText(value); toast({ title: "Copied to clipboard" }); }}
+      className="ml-1 p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+      title="Copy"
+    >
+      <Copy className="w-3 h-3" />
+    </button>
+  );
+}
+
+function StatusBadge({ ok, label }: { ok: boolean; label?: string }) {
+  return ok ? (
+    <span className="inline-flex items-center gap-1 text-xs bg-green-50 text-green-700 border border-green-200 rounded-full px-2 py-0.5 font-medium">
+      <CheckCircle2 className="w-3 h-3" />{label ?? "Configured"}
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 text-xs bg-red-50 text-red-600 border border-red-200 rounded-full px-2 py-0.5 font-medium">
+      <XCircle className="w-3 h-3" />{label ?? "Not set"}
+    </span>
+  );
+}
+
+function CredentialRow({ envVar, set }: { envVar: string; set?: boolean }) {
+  return (
+    <div className="flex items-center justify-between py-1">
+      <code className="text-xs font-mono text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded">{envVar}</code>
+      {set !== undefined && (
+        set ? (
+          <span className="text-xs text-green-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" />Set</span>
+        ) : (
+          <span className="text-xs text-red-500 flex items-center gap-1"><XCircle className="w-3 h-3" />Missing</span>
+        )
+      )}
+    </div>
+  );
+}
+
+function IntegrationsTab() {
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "integrations"],
+    queryFn: () => apiFetch("/api/admin/integrations").then((r) => r.json()),
+  });
+
+  if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading integration status…</div>;
+
+  const d = data ?? {};
+  const sl = d.socialLogin ?? {};
+  const ap = d.adPlatforms ?? {};
+  const pm = d.payments ?? {};
+
+  const socialItems = [
+    { key: "google", icon: "🔵", ...sl.google },
+    { key: "facebook", icon: "📘", ...sl.facebook },
+    { key: "linkedin", icon: "💼", ...sl.linkedin },
+  ];
+  const adItems = [
+    { key: "google_ads", icon: "🟡", ...ap.google_ads },
+    { key: "meta_ads", icon: "🔵", ...ap.meta_ads },
+    { key: "linkedin_ads", icon: "🔷", ...ap.linkedin_ads },
+    { key: "tiktok_ads", icon: "⬛", ...ap.tiktok_ads },
+  ];
+  const payItems = [
+    { key: "stripe", icon: "💳", ...pm.stripe },
+    { key: "razorpay", icon: "🪙", ...pm.razorpay },
+    { key: "paypal", icon: "🅿️", ...pm.paypal },
+  ];
+
+  return (
+    <div className="space-y-8">
+      {/* ── Social Login ── */}
+      <div>
+        <div className="flex items-center gap-2 mb-1">
+          <ShieldCheck className="w-4 h-4 text-blue-600" />
+          <h2 className="text-base font-semibold">Social Login OAuth</h2>
+        </div>
+        <p className="text-sm text-muted-foreground mb-4">
+          Allow users to sign in with their existing accounts instead of creating a password.
+          Add these credentials in the Secrets tab on the left. Set the callback URL in each provider's developer console.
+        </p>
+        <div className="grid md:grid-cols-3 gap-4">
+          {socialItems.map((item) => (
+            <Card key={item.key} className={cn("border", item.configured ? "border-green-200" : "border-gray-200")}>
+              <CardContent className="pt-4 pb-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">{item.icon}</span>
+                    <span className="font-medium text-sm">{item.name}</span>
+                  </div>
+                  <StatusBadge ok={item.configured} />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Environment Variables</p>
+                  {(item.envVars ?? []).map((v: string) => (
+                    <CredentialRow key={v} envVar={v} />
+                  ))}
+                </div>
+                {item.callbackUrl && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Redirect URI (add to dev console)</p>
+                    <div className="flex items-center gap-1 bg-blue-50 border border-blue-100 rounded px-2 py-1.5">
+                      <Link2 className="w-3 h-3 text-blue-500 shrink-0" />
+                      <code className="text-xs font-mono text-blue-700 break-all flex-1">{item.callbackUrl}</code>
+                      <CopyButton value={item.callbackUrl} />
+                    </div>
+                  </div>
+                )}
+                {item.scopes && (
+                  <div>
+                    <p className="text-xs text-muted-foreground"><span className="font-medium">Scopes:</span> {item.scopes}</p>
+                  </div>
+                )}
+                {item.note && (
+                  <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs text-amber-800">
+                    <Info className="w-3 h-3 inline mr-1" />{item.note}
+                  </div>
+                )}
+                {item.consoleUrl && (
+                  <a href={item.consoleUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
+                    <ExternalLink className="w-3 h-3" />Open Developer Console
+                  </a>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Ad Platform OAuth ── */}
+      <div>
+        <div className="flex items-center gap-2 mb-1">
+          <Globe className="w-4 h-4 text-purple-600" />
+          <h2 className="text-base font-semibold">Ad Platform OAuth</h2>
+        </div>
+        <p className="text-sm text-muted-foreground mb-2">
+          Allow users to connect their ad accounts for AI-powered campaign management.
+        </p>
+        <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm text-blue-800 mb-4 flex items-start gap-2">
+          <Info className="w-4 h-4 mt-0.5 shrink-0" />
+          <div>
+            <span className="font-medium">Shared credentials:</span> Google Ads, Meta Ads, and LinkedIn Ads reuse the same OAuth app credentials as their Social Login equivalents above.
+            You only need to set those env vars once — but you must add both callback URLs to each developer console, and enable the Ads API scopes separately.
+          </div>
+        </div>
+        <div className="grid md:grid-cols-2 gap-4">
+          {adItems.map((item) => (
+            <Card key={item.key} className={cn("border", item.configured ? "border-green-200" : "border-gray-200")}>
+              <CardContent className="pt-4 pb-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-base">{item.icon}</span>
+                    <span className="font-medium text-sm">{item.name}</span>
+                    {item.sharedWithSocial && (
+                      <span className="text-[10px] bg-blue-100 text-blue-600 border border-blue-200 px-1.5 py-0.5 rounded-full">shared creds</span>
+                    )}
+                  </div>
+                  <StatusBadge ok={item.configured} />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Environment Variables</p>
+                  {(item.envVars ?? []).map((v: string) => (
+                    <CredentialRow key={v} envVar={v} />
+                  ))}
+                </div>
+                {item.callbackUrl && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">OAuth Callback URL</p>
+                    <div className="flex items-center gap-1 bg-blue-50 border border-blue-100 rounded px-2 py-1.5">
+                      <Link2 className="w-3 h-3 text-blue-500 shrink-0" />
+                      <code className="text-xs font-mono text-blue-700 break-all flex-1">{item.callbackUrl}</code>
+                      <CopyButton value={item.callbackUrl} />
+                    </div>
+                  </div>
+                )}
+                {item.note && (
+                  <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs text-amber-800">
+                    <Info className="w-3 h-3 inline mr-1" />{item.note}
+                  </div>
+                )}
+                {(item.extraSteps ?? []).length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Additional Setup Steps</p>
+                    <ul className="space-y-1">
+                      {(item.extraSteps ?? []).map((step: string, i: number) => (
+                        <li key={i} className="text-xs text-muted-foreground flex items-start gap-1.5">
+                          <span className="text-blue-500 font-bold mt-0.5">{i + 1}.</span>{step}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {item.consoleUrl && (
+                  <a href={item.consoleUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
+                    <ExternalLink className="w-3 h-3" />Open Developer Console
+                  </a>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Payment Providers ── */}
+      <div>
+        <div className="flex items-center gap-2 mb-1">
+          <CreditCard className="w-4 h-4 text-green-600" />
+          <h2 className="text-base font-semibold">Payment Providers</h2>
+        </div>
+        <p className="text-sm text-muted-foreground mb-4">
+          Configure at least one payment provider to accept subscriptions. You can enable multiple — users will see the active one on the billing page.
+          Add credentials to the Secrets tab, then set up a webhook pointing to the URL below in each provider's dashboard.
+        </p>
+        <div className="grid md:grid-cols-3 gap-4">
+          {payItems.map((item) => (
+            <Card key={item.key} className={cn("border", item.configured ? "border-green-200" : "border-gray-200")}>
+              <CardContent className="pt-4 pb-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">{item.icon}</span>
+                    <span className="font-medium text-sm">{item.name}</span>
+                  </div>
+                  <StatusBadge ok={item.configured} />
+                </div>
+                <div className="flex gap-2">
+                  <StatusBadge ok={item.configured} label="API Keys" />
+                  <StatusBadge ok={item.webhookConfigured} label="Webhook" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Environment Variables</p>
+                  {(item.envVars ?? []).map((v: string) => (
+                    <CredentialRow key={v} envVar={v} />
+                  ))}
+                  {item.priceIds && (
+                    <>
+                      <div className="border-t pt-2 mt-1">
+                        <p className="text-xs font-medium text-muted-foreground mb-1">Plan Price IDs</p>
+                        {Object.entries(item.priceIds as Record<string, boolean>).map(([plan, set]) => (
+                          <div key={plan} className="flex items-center justify-between py-0.5">
+                            <code className="text-xs font-mono text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded">
+                              STRIPE_{plan.toUpperCase()}_PRICE_ID
+                            </code>
+                            <StatusBadge ok={set} label={set ? "Set" : "Missing"} />
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+                {item.webhookUrl && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Webhook URL (add in dashboard)</p>
+                    <div className="flex items-center gap-1 bg-green-50 border border-green-100 rounded px-2 py-1.5">
+                      <Link2 className="w-3 h-3 text-green-600 shrink-0" />
+                      <code className="text-xs font-mono text-green-700 break-all flex-1">{item.webhookUrl}</code>
+                      <CopyButton value={item.webhookUrl} />
+                    </div>
+                  </div>
+                )}
+                {item.modes && (
+                  <p className="text-xs text-muted-foreground"><span className="font-medium">Test vs Live:</span> {item.modes}</p>
+                )}
+                {item.note && (
+                  <div className="bg-amber-50 border border-amber-100 rounded p-2 text-xs text-amber-800">
+                    <Info className="w-3 h-3 inline mr-1" />{item.note}
+                  </div>
+                )}
+                {item.consoleUrl && (
+                  <a href={item.consoleUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
+                    <ExternalLink className="w-3 h-3" />Open Dashboard
+                  </a>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const TAB_ICONS: Record<string, any> = {
   "Overview": TrendingUp, "Users": Users, "Payments": DollarSign,
-  "Payment Settings": Settings, "Alerts": Bell, "Tool Calls": Activity, "MCP Tools": Server,
+  "Payment Settings": Settings, "Integrations": Key, "Alerts": Bell, "Tool Calls": Activity, "MCP Tools": Server,
 };
 
 export default function AdminPage() {
@@ -941,6 +1224,7 @@ export default function AdminPage() {
         {activeTab === "Users" && <UsersTab />}
         {activeTab === "Payments" && <PaymentsTab />}
         {activeTab === "Payment Settings" && <PaymentSettingsTab />}
+        {activeTab === "Integrations" && <IntegrationsTab />}
         {activeTab === "Alerts" && <AlertsTab />}
         {activeTab === "Tool Calls" && <ToolCallsTab />}
         {activeTab === "MCP Tools" && <McpToolsTab />}
