@@ -1,0 +1,220 @@
+import { Router } from "express";
+import { getAuth, requireAuth } from "@clerk/express";
+import { db } from "@workspace/db";
+import { users, connectedAccounts, apiKeys, toolCalls } from "@workspace/db";
+import { eq, desc, count, gte, and, like, sql } from "drizzle-orm";
+import { adminOnly, isAdminClerkId } from "../middlewares/adminOnly.js";
+
+const router = Router();
+
+const PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
+const PLAN_PRICES: Record<string, number> = { free: 0, plus: 29, pro: 99, max: 299 };
+
+router.get("/check", requireAuth(), (req, res) => {
+  const { userId } = getAuth(req);
+  res.json({ isAdmin: isAdminClerkId(userId) });
+});
+
+router.get("/my-clerk-id", requireAuth(), (req, res) => {
+  const { userId } = getAuth(req);
+  res.json({ clerkId: userId ?? null });
+});
+
+router.get("/stats", ...adminOnly, async (_req, res) => {
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
+  const [totalUsers] = await db.select({ count: count() }).from(users);
+  const [newUsersThisMonth] = await db.select({ count: count() }).from(users).where(gte(users.createdAt, monthStart));
+  const [newUsersLastMonth] = await db.select({ count: count() }).from(users).where(and(gte(users.createdAt, lastMonthStart), sql`${users.createdAt} < ${monthStart}`));
+  const [toolCallsThisMonth] = await db.select({ count: count() }).from(toolCalls).where(gte(toolCalls.createdAt, monthStart));
+  const [toolCallsToday] = await db.select({ count: count() }).from(toolCalls).where(gte(toolCalls.createdAt, todayStart));
+  const [totalConnections] = await db.select({ count: count() }).from(connectedAccounts);
+
+  const planBreakdown = await db.select({ plan: users.plan, count: count() }).from(users).groupBy(users.plan);
+  const platformBreakdown = await db.select({ platform: connectedAccounts.platform, count: count() }).from(connectedAccounts).groupBy(connectedAccounts.platform);
+
+  const toolCallsByPlatform = await db.select({ platform: toolCalls.platform, count: count() })
+    .from(toolCalls)
+    .where(gte(toolCalls.createdAt, monthStart))
+    .groupBy(toolCalls.platform);
+
+  const toolCallsByStatus = await db.select({ status: toolCalls.status, count: count() })
+    .from(toolCalls)
+    .where(gte(toolCalls.createdAt, monthStart))
+    .groupBy(toolCalls.status);
+
+  const mrr = planBreakdown.reduce((sum, row) => {
+    return sum + (PLAN_PRICES[row.plan] ?? 0) * Number(row.count);
+  }, 0);
+
+  res.json({
+    overview: {
+      totalUsers: Number(totalUsers.count),
+      newUsersThisMonth: Number(newUsersThisMonth.count),
+      newUsersLastMonth: Number(newUsersLastMonth.count),
+      toolCallsThisMonth: Number(toolCallsThisMonth.count),
+      toolCallsToday: Number(toolCallsToday.count),
+      totalConnections: Number(totalConnections.count),
+      estimatedMrr: mrr,
+    },
+    planBreakdown: planBreakdown.map((r) => ({ plan: r.plan, count: Number(r.count), limit: PLAN_LIMITS[r.plan] })),
+    platformBreakdown: platformBreakdown.map((r) => ({ platform: r.platform, count: Number(r.count) })),
+    toolCallsByPlatform: toolCallsByPlatform.map((r) => ({ platform: r.platform ?? "unknown", count: Number(r.count) })),
+    toolCallsByStatus: toolCallsByStatus.map((r) => ({ status: r.status, count: Number(r.count) })),
+  });
+});
+
+router.get("/users", ...adminOnly, async (req, res) => {
+  const search = (req.query.search as string) ?? "";
+  const limit = Math.min(Number(req.query.limit ?? 50), 100);
+  const offset = Number(req.query.offset ?? 0);
+
+  const userList = await db.select().from(users)
+    .where(search ? like(users.email, `%${search}%`) : undefined)
+    .orderBy(desc(users.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const userIds = userList.map((u) => u.id);
+
+  const connections = await db.select({ userId: connectedAccounts.userId, platform: connectedAccounts.platform })
+    .from(connectedAccounts)
+    .where(userIds.length ? sql`${connectedAccounts.userId} IN ${userIds}` : sql`false`);
+
+  const keys = await db.select({ userId: apiKeys.userId, count: count() })
+    .from(apiKeys)
+    .where(userIds.length ? sql`${apiKeys.userId} IN ${userIds}` : sql`false`)
+    .groupBy(apiKeys.userId);
+
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const calls = await db.select({ userId: toolCalls.userId, count: count() })
+    .from(toolCalls)
+    .where(and(
+      userIds.length ? sql`${toolCalls.userId} IN ${userIds}` : sql`false`,
+      gte(toolCalls.createdAt, monthStart)
+    ))
+    .groupBy(toolCalls.userId);
+
+  const connectionsByUser: Record<string, string[]> = {};
+  for (const c of connections) { (connectionsByUser[c.userId] ??= []).push(c.platform); }
+
+  const keysByUser: Record<string, number> = {};
+  for (const k of keys) { keysByUser[k.userId] = Number(k.count); }
+
+  const callsByUser: Record<string, number> = {};
+  for (const c of calls) { callsByUser[c.userId] = Number(c.count); }
+
+  const [total] = await db.select({ count: count() }).from(users)
+    .where(search ? like(users.email, `%${search}%`) : undefined);
+
+  res.json({
+    users: userList.map((u) => ({
+      ...u,
+      connectedPlatforms: connectionsByUser[u.id] ?? [],
+      apiKeyCount: keysByUser[u.id] ?? 0,
+      toolCallsThisMonth: callsByUser[u.id] ?? 0,
+      limit: PLAN_LIMITS[u.plan],
+    })),
+    total: Number(total.count),
+    limit,
+    offset,
+  });
+});
+
+router.patch("/users/:id/plan", ...adminOnly, async (req, res) => {
+  const { plan } = req.body;
+  if (!["free", "plus", "pro", "max"].includes(plan)) {
+    res.status(400).json({ error: "Invalid plan" });
+    return;
+  }
+  const userId = String(req.params.id);
+  await db.update(users).set({ plan, updatedAt: new Date() }).where(eq(users.id, userId));
+  res.json({ success: true, plan });
+});
+
+router.delete("/users/:id", ...adminOnly, async (req, res) => {
+  const userId = String(req.params.id);
+  await db.delete(toolCalls).where(eq(toolCalls.userId, userId));
+  await db.delete(apiKeys).where(eq(apiKeys.userId, userId));
+  await db.delete(connectedAccounts).where(eq(connectedAccounts.userId, userId));
+  await db.delete(users).where(eq(users.id, userId));
+  res.json({ success: true });
+});
+
+router.get("/tool-calls", ...adminOnly, async (req, res) => {
+  const limit = Math.min(Number(req.query.limit ?? 100), 200);
+  const offset = Number(req.query.offset ?? 0);
+  const platform = req.query.platform as string | undefined;
+  const status = req.query.status as string | undefined;
+
+  const where = and(
+    platform ? eq(toolCalls.platform, platform) : undefined,
+    status ? eq(toolCalls.status, status as any) : undefined,
+  );
+
+  const calls = await db.select({
+    id: toolCalls.id,
+    userId: toolCalls.userId,
+    toolName: toolCalls.toolName,
+    platform: toolCalls.platform,
+    status: toolCalls.status,
+    durationMs: toolCalls.durationMs,
+    createdAt: toolCalls.createdAt,
+    userEmail: users.email,
+    userPlan: users.plan,
+  }).from(toolCalls)
+    .leftJoin(users, eq(toolCalls.userId, users.id))
+    .where(where)
+    .orderBy(desc(toolCalls.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const [total] = await db.select({ count: count() }).from(toolCalls).where(where);
+
+  res.json({ toolCalls: calls, total: Number(total.count), limit, offset });
+});
+
+router.get("/mcp-tools", ...adminOnly, async (_req, res) => {
+  const toolsByPlatform = {
+    "google_ads": [
+      { name: "google_list_campaigns", desc: "List campaigns with performance metrics" },
+      { name: "google_pause_campaign", desc: "Pause a campaign" },
+      { name: "google_enable_campaign", desc: "Enable a campaign" },
+      { name: "google_update_budget", desc: "Update campaign daily budget" },
+      { name: "google_get_performance", desc: "Get performance metrics by date range" },
+      { name: "google_list_keywords", desc: "List ad group keywords with metrics" },
+    ],
+    "meta_ads": [
+      { name: "meta_list_campaigns", desc: "List Meta campaigns with performance" },
+      { name: "meta_get_insights", desc: "Get Meta Ads insights" },
+      { name: "meta_pause_campaign", desc: "Pause a campaign" },
+      { name: "meta_enable_campaign", desc: "Enable a campaign" },
+      { name: "meta_create_campaign", desc: "Create a new campaign" },
+      { name: "meta_list_ad_sets", desc: "List ad sets" },
+    ],
+    "linkedin_ads": [
+      { name: "linkedin_list_campaigns", desc: "List LinkedIn campaigns" },
+      { name: "linkedin_get_analytics", desc: "Get analytics for an account" },
+      { name: "linkedin_pause_campaign", desc: "Pause a campaign" },
+      { name: "linkedin_update_campaign", desc: "Update campaign budget or name" },
+    ],
+    "tiktok_ads": [
+      { name: "tiktok_list_campaigns", desc: "List TikTok campaigns" },
+      { name: "tiktok_get_reports", desc: "Get performance reports" },
+      { name: "tiktok_pause_campaign", desc: "Pause a campaign" },
+      { name: "tiktok_enable_campaign", desc: "Enable a campaign" },
+      { name: "tiktok_update_campaign", desc: "Update campaign name or budget" },
+      { name: "tiktok_list_ad_groups", desc: "List ad groups" },
+    ],
+  };
+
+  const totalTools = Object.values(toolsByPlatform).reduce((s, t) => s + t.length, 0);
+  res.json({ toolsByPlatform, totalTools, mcpEndpoint: "/mcp/sse", transport: "SSE" });
+});
+
+export default router;

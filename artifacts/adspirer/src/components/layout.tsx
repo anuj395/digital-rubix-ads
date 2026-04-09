@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useUser, useClerk } from "@clerk/react";
-import { LayoutDashboard, Zap, Settings, LogOut, Menu, X, ChevronRight, BookOpen } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { LayoutDashboard, Zap, Settings, LogOut, Menu, X, ChevronRight, BookOpen, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 const NAV_ITEMS = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -16,6 +18,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { user } = useUser();
   const { signOut } = useClerk();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const { data: adminCheck } = useQuery({
+    queryKey: ["admin", "check"],
+    queryFn: () => fetch("/api/admin/check").then((r) => r.json()),
+    staleTime: 5 * 60 * 1000,
+  });
+  const isAdmin = adminCheck?.isAdmin === true;
 
   return (
     <div className="min-h-screen bg-background flex">
@@ -47,9 +56,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   onClick={() => setSidebarOpen(false)}
                   className={cn(
                     "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                    active
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                    active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted"
                   )}
                 >
                   <item.icon className="w-4 h-4 flex-shrink-0" />
@@ -60,7 +67,25 @@ export function Layout({ children }: { children: React.ReactNode }) {
             })}
           </div>
 
-          <div className="mt-6 pt-6 border-t">
+          {isAdmin && (
+            <div className="mt-4 pt-4 border-t">
+              <p className="px-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Administration</p>
+              <Link
+                href="/admin"
+                onClick={() => setSidebarOpen(false)}
+                className={cn(
+                  "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                  location === "/admin" ? "bg-red-500/10 text-red-400" : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                )}
+              >
+                <Shield className="w-4 h-4 flex-shrink-0" />
+                Admin Panel
+                <Badge className="ml-auto text-[10px] px-1.5 py-0 bg-red-500/20 text-red-400 border-red-500/30">Super</Badge>
+              </Link>
+            </div>
+          )}
+
+          <div className="mt-4 pt-4 border-t">
             <p className="px-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Resources</p>
             <a
               href="https://www.adspirer.com/docs/introduction"
@@ -101,6 +126,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Menu className="w-5 h-5" />
           </button>
           <div className="flex-1" />
+          {isAdmin && (
+            <Link href="/admin">
+              <Button variant="ghost" size="sm" className="gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10">
+                <Shield className="w-4 h-4" />
+                Admin
+              </Button>
+            </Link>
+          )}
           <Link href="/pricing">
             <Button variant="outline" size="sm">Upgrade Plan</Button>
           </Link>

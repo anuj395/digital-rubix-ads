@@ -10,6 +10,7 @@ import DashboardPage from "@/pages/dashboard";
 import SetupPage from "@/pages/setup";
 import PricingPage from "@/pages/pricing";
 import SettingsPage from "@/pages/settings";
+import AdminPage from "@/pages/admin";
 import { Layout } from "@/components/layout";
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -114,6 +115,7 @@ function ClerkProviderWithRoutes() {
             <ProtectedRoute path="/dashboard" component={DashboardPage} />
             <ProtectedRoute path="/setup" component={SetupPage} />
             <ProtectedRoute path="/settings" component={SettingsPage} />
+            <ProtectedRoute path="/admin" component={AdminPage} />
             <Route>
               <div className="flex h-screen items-center justify-center">
                 <h1 className="text-xl font-medium text-muted-foreground">404 — Page not found</h1>
