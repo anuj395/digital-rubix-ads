@@ -13,6 +13,10 @@ export const connectedAccounts = pgTable("connected_accounts", {
   tokenExpiresAt: timestamp("token_expires_at"),
   scopes: text("scopes"),
   metadata: json("metadata"),
+  googleCustomerId: varchar("google_customer_id", { length: 50 }),
+  metaAccountId: varchar("meta_account_id", { length: 100 }),
+  tiktokAdvertiserId: varchar("tiktok_advertiser_id", { length: 100 }),
+  linkedinAccountUrn: varchar("linkedin_account_urn", { length: 200 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

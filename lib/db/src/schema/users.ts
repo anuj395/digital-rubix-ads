@@ -1,4 +1,4 @@
-import { pgTable, varchar, integer, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, varchar, integer, timestamp, pgEnum, json } from "drizzle-orm/pg-core";
 
 export const planEnum = pgEnum("plan", ["free", "plus", "pro", "max"]);
 
@@ -15,6 +15,7 @@ export const users = pgTable("users", {
   plan: planEnum("plan").default("free").notNull(),
   toolCallsUsed: integer("tool_calls_used").default(0).notNull(),
   toolCallsResetAt: timestamp("tool_calls_reset_at"),
+  defaultAccountIds: json("default_account_ids"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

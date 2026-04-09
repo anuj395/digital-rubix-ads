@@ -11,11 +11,11 @@ import {
   Users, Activity, Zap, DollarSign, Globe, TrendingUp,
   Trash2, Search, ChevronLeft, ChevronRight, Server, CheckCircle, XCircle, Clock,
   CreditCard, Bell, Settings, Mail, AlertTriangle, Info, CheckCircle2, Send, ToggleLeft, ToggleRight, RotateCcw,
-  Key, ExternalLink, Copy, Link2, ShieldCheck, Eye, EyeOff, Save,
+  Key, ExternalLink, Copy, Link2, ShieldCheck, Eye, EyeOff, Save, BookOpen, ChevronDown, ChevronUp, AlertCircle, Image, FileVideo, Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Integrations", "Alerts", "Tool Calls", "MCP Tools"] as const;
+const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Integrations", "Alerts", "Tool Calls", "MCP Tools", "Campaign Log", "Asset Library", "Token Expiry"] as const;
 type Tab = typeof TABS[number];
 
 const PLATFORM_ICONS: Record<string, string> = {
@@ -62,6 +62,62 @@ function KpiCard({ icon: Icon, label, value, sub, color }: { icon: any; label: s
   );
 }
 
+function ApiHealthWidget() {
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "api-health"],
+    queryFn: () => apiFetch("/api/admin/api-health").then((r) => r.json()),
+    refetchInterval: 60000,
+  });
+
+  if (isLoading) return null;
+
+  const health: any[] = data?.health ?? [];
+  if (health.length === 0) return null;
+
+  const statusColor = (status: string) => {
+    if (status === "healthy") return "text-green-600 bg-green-50 border-green-200";
+    if (status === "degraded") return "text-red-600 bg-red-50 border-red-200";
+    return "text-muted-foreground bg-muted/50 border-border";
+  };
+
+  const statusDot = (status: string) => {
+    if (status === "healthy") return "bg-green-500";
+    if (status === "degraded") return "bg-red-500";
+    return "bg-gray-400";
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <Activity className="w-4 h-4 text-blue-600" />
+          API Health (last hour)
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {health.map((h) => (
+            <div key={h.platform} className={cn("rounded-lg border p-3 text-xs", statusColor(h.status))}>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="font-medium flex items-center gap-1.5">
+                  <span>{PLATFORM_ICONS[h.platform] ?? "📊"}</span>
+                  {h.name}
+                </span>
+                <span className={cn("w-2 h-2 rounded-full", statusDot(h.status))} />
+              </div>
+              {h.status === "unconfigured" ? (
+                <p className="text-[10px] opacity-70">Not configured</p>
+              ) : (
+                <p className="text-[10px] opacity-70">{h.recentErrors}/{h.recentTotal} errors · {h.errorRate}% err rate</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function OverviewTab() {
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "stats"],
@@ -81,6 +137,8 @@ function OverviewTab() {
         <KpiCard icon={Globe} label="Connected Accounts" value={o.totalConnections ?? 0} sub="across all platforms" color="bg-green-500/10" />
         <KpiCard icon={DollarSign} label="Est. MRR" value={`$${o.estimatedMrr ?? 0}`} sub="based on current plans" color="bg-amber-500/10" />
       </div>
+
+      <ApiHealthWidget />
 
       <div className="grid md:grid-cols-3 gap-4">
         <Card>
@@ -717,6 +775,63 @@ function AlertsTab() {
   );
 }
 
+function ToolCallRow({ tc }: { tc: any }) {
+  const [expanded, setExpanded] = useState(false);
+  const hasPayload = tc.requestPayload || tc.responsePayload;
+
+  return (
+    <>
+      <tr
+        className={cn("border-b last:border-0 hover:bg-muted/30", hasPayload && "cursor-pointer")}
+        onClick={() => hasPayload && setExpanded((v) => !v)}
+      >
+        <td className="px-4 py-2.5">{STATUS_ICONS[tc.status]}</td>
+        <td className="px-4 py-2.5 font-mono text-xs">{tc.toolName}</td>
+        <td className="px-4 py-2.5">
+          {tc.platform && <span className="text-base">{PLATFORM_ICONS[tc.platform] ?? "📊"}</span>}
+        </td>
+        <td className="px-4 py-2.5 text-xs text-muted-foreground truncate max-w-[160px]">
+          <Badge className={cn("text-[10px] px-1 py-0 mr-1.5", PLAN_COLORS[tc.userPlan ?? "free"])}>{tc.userPlan}</Badge>
+          {tc.userEmail ?? tc.userId}
+        </td>
+        <td className="px-4 py-2.5 text-xs text-muted-foreground">{tc.durationMs ? `${tc.durationMs}ms` : "—"}</td>
+        <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{new Date(tc.createdAt).toLocaleString()}</td>
+        <td className="px-4 py-2.5">
+          {hasPayload && (
+            <button className="text-muted-foreground hover:text-foreground" onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}>
+              {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          )}
+        </td>
+      </tr>
+      {expanded && hasPayload && (
+        <tr className="bg-muted/20 border-b">
+          <td colSpan={7} className="px-4 py-3">
+            <div className="grid md:grid-cols-2 gap-3">
+              {tc.requestPayload && (
+                <div>
+                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-1">Request</p>
+                  <pre className="text-[10px] bg-slate-900 text-slate-100 rounded p-2 overflow-x-auto whitespace-pre-wrap max-h-40">
+                    {JSON.stringify(tc.requestPayload, null, 2)}
+                  </pre>
+                </div>
+              )}
+              {tc.responsePayload && (
+                <div>
+                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-1">Response</p>
+                  <pre className={cn("text-[10px] rounded p-2 overflow-x-auto whitespace-pre-wrap max-h-40", tc.status === "error" ? "bg-red-950 text-red-200" : "bg-slate-900 text-slate-100")}>
+                    {JSON.stringify(tc.responsePayload, null, 2)}
+                  </pre>
+                </div>
+              )}
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
 function ToolCallsTab() {
   const [platform, setPlatform] = useState("all");
   const [status, setStatus] = useState("all");
@@ -756,7 +871,7 @@ function ToolCallsTab() {
             <SelectItem value="rate_limited">Rate limited</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-xs text-muted-foreground">{data?.total ?? 0} calls</span>
+        <span className="text-xs text-muted-foreground">{data?.total ?? 0} calls · click row to expand request/response</span>
       </div>
 
       <Card>
@@ -770,27 +885,14 @@ function ToolCallsTab() {
                 <th className="px-4 py-3 font-medium text-muted-foreground">User</th>
                 <th className="px-4 py-3 font-medium text-muted-foreground">Duration</th>
                 <th className="px-4 py-3 font-medium text-muted-foreground">When</th>
+                <th className="px-4 py-3 w-8"></th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Loading…</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">Loading…</td></tr>
               ) : (data?.toolCalls ?? []).map((tc: any) => (
-                <tr key={tc.id} className="border-b last:border-0 hover:bg-muted/30">
-                  <td className="px-4 py-2.5">{STATUS_ICONS[tc.status]}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs">{tc.toolName}</td>
-                  <td className="px-4 py-2.5">
-                    {tc.platform && <span className="text-base">{PLATFORM_ICONS[tc.platform] ?? "📊"}</span>}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-muted-foreground truncate max-w-[160px]">
-                    <Badge className={cn("text-[10px] px-1 py-0 mr-1.5", PLAN_COLORS[tc.userPlan ?? "free"])}>{tc.userPlan}</Badge>
-                    {tc.userEmail ?? tc.userId}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-muted-foreground">{tc.durationMs ? `${tc.durationMs}ms` : "—"}</td>
-                  <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">
-                    {new Date(tc.createdAt).toLocaleString()}
-                  </td>
-                </tr>
+                <ToolCallRow key={tc.id} tc={tc} />
               ))}
             </tbody>
           </table>
@@ -1320,20 +1422,281 @@ function IntegrationsTab() {
   );
 }
 
+function CampaignLogTab() {
+  const [platform, setPlatform] = useState("all");
+  const [offset, setOffset] = useState(0);
+  const limit = 50;
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "campaigns", platform, offset],
+    queryFn: () => {
+      const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+      if (platform !== "all") params.set("platform", platform);
+      return apiFetch(`/api/admin/campaigns?${params}`).then((r) => r.json());
+    },
+    refetchInterval: 30000,
+  });
+
+  const STEP_LABELS: Record<string, string> = {
+    none: "Draft",
+    campaign: "Campaign Created",
+    ad_group: "Ad Group Added",
+    creative: "Creative Added",
+    published: "Published",
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <Select value={platform} onValueChange={(v) => { setPlatform(v); setOffset(0); }}>
+          <SelectTrigger className="w-40 h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All platforms</SelectItem>
+            <SelectItem value="google_ads">Google Ads</SelectItem>
+            <SelectItem value="meta_ads">Meta Ads</SelectItem>
+            <SelectItem value="linkedin_ads">LinkedIn Ads</SelectItem>
+            <SelectItem value="tiktok_ads">TikTok Ads</SelectItem>
+          </SelectContent>
+        </Select>
+        <span className="text-xs text-muted-foreground">{data?.total ?? 0} campaign drafts</span>
+      </div>
+
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left">
+                <th className="px-4 py-3 font-medium text-muted-foreground">Platform</th>
+                <th className="px-4 py-3 font-medium text-muted-foreground">User</th>
+                <th className="px-4 py-3 font-medium text-muted-foreground">Status</th>
+                <th className="px-4 py-3 font-medium text-muted-foreground">Step</th>
+                <th className="px-4 py-3 font-medium text-muted-foreground">Created</th>
+                <th className="px-4 py-3 font-medium text-muted-foreground">Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Loading…</td></tr>
+              ) : (data?.campaigns ?? []).length === 0 ? (
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No campaign drafts yet</td></tr>
+              ) : (data?.campaigns ?? []).map((c: any) => (
+                <tr key={c.id} className="border-b last:border-0 hover:bg-muted/30">
+                  <td className="px-4 py-2.5">
+                    <span className="text-base">{PLATFORM_ICONS[c.platform] ?? "📊"}</span>
+                    <span className="text-xs text-muted-foreground ml-1.5">{c.platform?.replace("_ads", "")}</span>
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-muted-foreground">{c.userEmail ?? c.userId}</td>
+                  <td className="px-4 py-2.5">
+                    <Badge className={cn("text-[10px]", c.status === "published" ? "bg-green-500/20 text-green-600" : c.status === "error" ? "bg-red-500/20 text-red-600" : "bg-amber-500/20 text-amber-600")}>
+                      {c.status}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-2.5 text-xs">{STEP_LABELS[c.stepCompleted] ?? c.stepCompleted}</td>
+                  <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{new Date(c.createdAt).toLocaleDateString()}</td>
+                  <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{new Date(c.updatedAt).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {(data?.total ?? 0) > limit && (
+        <div className="flex gap-2 justify-end">
+          <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <Button size="sm" variant="outline" disabled={offset + limit >= (data?.total ?? 0)} onClick={() => setOffset(offset + limit)}>
+            <ChevronRight className="w-4 h-4" />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AssetLibraryTab() {
+  const [offset, setOffset] = useState(0);
+  const limit = 50;
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "assets", offset],
+    queryFn: () => apiFetch(`/api/admin/assets?limit=${limit}&offset=${offset}`).then((r) => r.json()),
+    refetchInterval: 60000,
+  });
+
+  const ASSET_ICONS: Record<string, React.ReactNode> = {
+    image: <Image className="w-3.5 h-3.5 text-blue-500" />,
+    video: <FileVideo className="w-3.5 h-3.5 text-purple-500" />,
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-muted-foreground">{data?.total ?? 0} assets stored</span>
+      </div>
+
+      <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+        {isLoading ? (
+          <div className="col-span-4 text-center py-8 text-muted-foreground">Loading…</div>
+        ) : (data?.assets ?? []).length === 0 ? (
+          <div className="col-span-4 text-center py-8 text-muted-foreground">No assets uploaded yet</div>
+        ) : (data?.assets ?? []).map((a: any) => (
+          <Card key={a.id} className="overflow-hidden">
+            {a.publicUrl ? (
+              a.assetType === "video" ? (
+                <div className="h-28 bg-muted flex items-center justify-center">
+                  <FileVideo className="w-8 h-8 text-purple-400" />
+                </div>
+              ) : (
+                <img src={a.publicUrl} alt={a.name ?? "asset"} className="h-28 w-full object-cover" onError={(e) => { (e.target as any).style.display = "none"; }} />
+              )
+            ) : (
+              <div className="h-28 bg-muted flex items-center justify-center">
+                <Image className="w-8 h-8 text-muted-foreground" />
+              </div>
+            )}
+            <CardContent className="p-2.5 space-y-1">
+              <div className="flex items-center gap-1">
+                {ASSET_ICONS[a.assetType] ?? <Image className="w-3.5 h-3.5 text-muted-foreground" />}
+                <span className="text-xs font-medium truncate">{a.name ?? "Untitled"}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-muted-foreground">{PLATFORM_ICONS[a.platform]} {a.platform?.replace("_ads", "")}</span>
+                <span className="text-[10px] text-muted-foreground">{new Date(a.createdAt).toLocaleDateString()}</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground truncate">{a.userEmail ?? a.userId}</p>
+              {a.publicUrl && (
+                <a href={a.publicUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[10px] text-blue-600 hover:underline">
+                  <ExternalLink className="w-2.5 h-2.5" />View
+                </a>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {(data?.total ?? 0) > limit && (
+        <div className="flex gap-2 justify-end">
+          <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <Button size="sm" variant="outline" disabled={offset + limit >= (data?.total ?? 0)} onClick={() => setOffset(offset + limit)}>
+            <ChevronRight className="w-4 h-4" />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TokenExpiryTab() {
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "token-expiry"],
+    queryFn: () => apiFetch("/api/admin/token-expiry").then((r) => r.json()),
+    refetchInterval: 60000,
+  });
+
+  if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading…</div>;
+
+  const now = new Date();
+  const formatExpiry = (dateStr: string | null) => {
+    if (!dateStr) return { label: "Never expires", color: "text-muted-foreground" };
+    const d = new Date(dateStr);
+    const daysLeft = Math.ceil((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    if (daysLeft < 0) return { label: `Expired ${Math.abs(daysLeft)}d ago`, color: "text-red-600" };
+    if (daysLeft <= 3) return { label: `Expires in ${daysLeft}d`, color: "text-red-500" };
+    if (daysLeft <= 7) return { label: `Expires in ${daysLeft}d`, color: "text-amber-600" };
+    return { label: `Expires ${d.toLocaleDateString()}`, color: "text-muted-foreground" };
+  };
+
+  const expired = (data?.expired ?? []);
+  const expiringSoon = (data?.expiringSoon ?? []).filter((a: any) => new Date(a.tokenExpiresAt) >= now);
+  const healthy = (data?.all ?? []).filter((a: any) => !a.tokenExpiresAt || new Date(a.tokenExpiresAt) > new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000));
+
+  const AccountRow = ({ a }: { a: any }) => {
+    const { label, color } = formatExpiry(a.tokenExpiresAt);
+    return (
+      <div className="flex items-center justify-between py-2 border-b last:border-0">
+        <div className="flex items-center gap-3">
+          <span className="text-base">{PLATFORM_ICONS[a.platform] ?? "📊"}</span>
+          <div>
+            <p className="text-sm font-medium">{a.accountName ?? a.platform?.replace("_ads", "")}</p>
+            <p className="text-xs text-muted-foreground">{a.userEmail ?? a.userId}</p>
+          </div>
+        </div>
+        <span className={cn("text-xs font-medium", color)}>{label}</span>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-3 gap-4">
+        <KpiCard icon={XCircle} label="Expired Tokens" value={expired.length} color="bg-red-500/10" />
+        <KpiCard icon={AlertCircle} label="Expiring Soon (7d)" value={expiringSoon.length} color="bg-amber-500/10" />
+        <KpiCard icon={CheckCircle} label="Healthy Tokens" value={healthy.length} color="bg-green-500/10" />
+      </div>
+
+      {expired.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2 text-red-600">
+              <XCircle className="w-4 h-4" />Expired Tokens ({expired.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {expired.map((a: any) => <AccountRow key={a.id} a={a} />)}
+          </CardContent>
+        </Card>
+      )}
+
+      {expiringSoon.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2 text-amber-600">
+              <AlertCircle className="w-4 h-4" />Expiring Soon ({expiringSoon.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {expiringSoon.map((a: any) => <AccountRow key={a.id} a={a} />)}
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">All Connected Accounts ({(data?.all ?? []).length})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {(data?.all ?? []).length === 0 && <p className="text-sm text-muted-foreground">No connected accounts yet</p>}
+          {(data?.all ?? []).map((a: any) => <AccountRow key={a.id} a={a} />)}
+        </CardContent>
+      </Card>
+
+      <p className="text-xs text-muted-foreground text-right">Checked at {data?.checkedAt ? new Date(data.checkedAt).toLocaleTimeString() : "—"}</p>
+    </div>
+  );
+}
+
 const TAB_ICONS: Record<string, any> = {
   "Overview": TrendingUp, "Users": Users, "Payments": DollarSign,
-  "Payment Settings": Settings, "Integrations": Key, "Alerts": Bell, "Tool Calls": Activity, "MCP Tools": Server,
+  "Payment Settings": Settings, "Integrations": Key, "Alerts": Bell,
+  "Tool Calls": Activity, "MCP Tools": Server,
+  "Campaign Log": Layers, "Asset Library": BookOpen, "Token Expiry": Clock,
 };
 
 const TAB_FROM_URL: Record<string, Tab> = {
   overview: "Overview", users: "Users", payments: "Payments",
   "payment-settings": "Payment Settings", integrations: "Integrations",
   alerts: "Alerts", "tool-calls": "Tool Calls", "mcp-tools": "MCP Tools",
+  "campaign-log": "Campaign Log", "asset-library": "Asset Library", "token-expiry": "Token Expiry",
 };
 const TAB_TO_URL: Record<string, string> = {
   Overview: "overview", Users: "users", Payments: "payments",
   "Payment Settings": "payment-settings", Integrations: "integrations",
   Alerts: "alerts", "Tool Calls": "tool-calls", "MCP Tools": "mcp-tools",
+  "Campaign Log": "campaign-log", "Asset Library": "asset-library", "Token Expiry": "token-expiry",
 };
 
 export default function AdminPage() {
@@ -1409,6 +1772,9 @@ export default function AdminPage() {
         {activeTab === "Alerts" && <AlertsTab />}
         {activeTab === "Tool Calls" && <ToolCallsTab />}
         {activeTab === "MCP Tools" && <McpToolsTab />}
+        {activeTab === "Campaign Log" && <CampaignLogTab />}
+        {activeTab === "Asset Library" && <AssetLibraryTab />}
+        {activeTab === "Token Expiry" && <TokenExpiryTab />}
       </div>
     </div>
   );

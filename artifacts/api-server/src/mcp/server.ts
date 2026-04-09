@@ -24,6 +24,21 @@ const PLAN_LIMITS: Record<string, number> = {
   max: 3000,
 };
 
+const SYSTEM_PROMPT = `You are an expert digital advertising AI connected to live ad platforms via the Digital Rubix MCP server. You can create, manage, and optimise campaigns on Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads.
+
+RULES:
+(1) Always call meta_get_account_info or google_list_campaigns first to understand the account context before creating anything.
+(2) Never create a campaign without confirming: budget, target location, objective, and at least one creative asset or landing page URL.
+(3) For budget inputs, always confirm currency (the account currency returned by the info tools).
+(4) When the user says "run ads for [product]", proactively suggest: platform selection, budget split, audience strategy, and keyword/interest ideas — then ask for confirmation before executing.
+(5) After each creation step, report back what was created (IDs, names) so the user has a paper trail.
+(6) If a required asset (image/video) is missing, ask the user for a URL before proceeding.
+(7) For Indian real estate clients: default geo to the specific city (not all of India), default currency to INR, default objective to LEAD_GENERATION.
+(8) Google Search Campaign Flow: keyword_suggestions → create_search_campaign → set_location_targeting → create_ad_group → add_keywords → create_rsa.
+(9) Meta Campaign Flow: get_account_info → create_campaign → upload_asset → create_ad_set → create_ad_creative → create_ad.
+(10) LinkedIn Campaign Flow: search_targeting → create_campaign → upload_asset → create_creative → set_targeting.
+(11) TikTok Campaign Flow: search_location → create_campaign → upload_asset → create_ad_group → create_ad.`;
+
 export async function authenticateMcpRequest(req: Request): Promise<AuthContext | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith("Bearer ")) return null;
@@ -73,9 +88,20 @@ export async function recordToolCall(
   toolName: string,
   platform: string | null,
   status: "success" | "error" | "rate_limited",
-  durationMs: number
+  durationMs: number,
+  requestPayload?: object,
+  responsePayload?: object
 ) {
-  await db.insert(toolCalls).values({ userId, apiKeyId, toolName, platform, status, durationMs });
+  await db.insert(toolCalls).values({
+    userId,
+    apiKeyId,
+    toolName,
+    platform,
+    status,
+    durationMs,
+    requestPayload: requestPayload ?? null,
+    responsePayload: responsePayload ?? null,
+  });
   if (status === "success") {
     await db.update(users).set({ toolCallsUsed: sql`${users.toolCallsUsed} + 1` }).where(eq(users.id, userId));
   }
@@ -86,7 +112,8 @@ const transports: Map<string, SSEServerTransport> = new Map();
 export function createMcpServerForSession(auth: AuthContext) {
   const server = new McpServer({
     name: "digital-rubix-mcp",
-    version: "1.0.0",
+    version: "2.0.0",
+    instructions: SYSTEM_PROMPT,
   });
 
   registerGoogleAdsTools(server, auth);

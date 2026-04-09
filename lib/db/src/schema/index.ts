@@ -5,3 +5,5 @@ export * from "./tool_calls";
 export * from "./subscriptions";
 export * from "./system_announcements";
 export * from "./platform_settings";
+export * from "./campaign_drafts";
+export * from "./assets";

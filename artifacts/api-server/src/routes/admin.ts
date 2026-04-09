@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { users, connectedAccounts, apiKeys, toolCalls, systemAnnouncements, platformSettings } from "@workspace/db";
-import { eq, desc, count, gte, and, like, sql } from "drizzle-orm";
+import { users, connectedAccounts, apiKeys, toolCalls, systemAnnouncements, platformSettings, campaignDrafts, assets } from "@workspace/db";
+import { eq, desc, count, gte, and, like, sql, lte } from "drizzle-orm";
 import { adminOnly, isAdminUser } from "../middlewares/adminOnly.js";
 import { requireSession } from "../middlewares/sessionAuth.js";
 import { randomUUID } from "crypto";
@@ -178,6 +178,7 @@ router.get("/tool-calls", ...adminOnly, async (req, res) => {
     id: toolCalls.id, userId: toolCalls.userId, toolName: toolCalls.toolName,
     platform: toolCalls.platform, status: toolCalls.status,
     durationMs: toolCalls.durationMs, createdAt: toolCalls.createdAt,
+    requestPayload: toolCalls.requestPayload, responsePayload: toolCalls.responsePayload,
     userEmail: users.email, userPlan: users.plan,
   }).from(toolCalls)
     .leftJoin(users, eq(toolCalls.userId, users.id))
@@ -512,40 +513,202 @@ router.delete("/credentials/:key", ...adminOnly, async (req, res) => {
 
 router.get("/mcp-tools", ...adminOnly, async (_req, res) => {
   const toolsByPlatform = {
+    "tiktok_ads": [
+      { name: "tiktok_list_campaigns", desc: "List TikTok Ads campaigns" },
+      { name: "tiktok_get_reports", desc: "Get performance reports" },
+      { name: "tiktok_pause_campaign", desc: "Pause a campaign" },
+      { name: "tiktok_enable_campaign", desc: "Enable a campaign" },
+      { name: "tiktok_update_campaign", desc: "Update campaign name or budget" },
+      { name: "tiktok_list_ad_groups", desc: "List ad groups" },
+      { name: "tiktok_create_campaign", desc: "Create a new TikTok campaign" },
+      { name: "tiktok_create_ad_group", desc: "Create an ad group with targeting" },
+      { name: "tiktok_create_ad", desc: "Create a video ad in an ad group" },
+      { name: "tiktok_upload_asset", desc: "Upload a video or image asset" },
+      { name: "tiktok_search_location", desc: "Search location targeting IDs" },
+    ],
     "google_ads": [
       { name: "google_list_campaigns", desc: "List campaigns with performance metrics" },
       { name: "google_pause_campaign", desc: "Pause a campaign" },
-      { name: "google_enable_campaign", desc: "Enable a campaign" },
+      { name: "google_enable_campaign", desc: "Enable a paused campaign" },
       { name: "google_update_budget", desc: "Update campaign daily budget" },
-      { name: "google_get_performance", desc: "Get performance metrics by date range" },
+      { name: "google_get_performance", desc: "Get metrics by date range" },
       { name: "google_list_keywords", desc: "List ad group keywords with metrics" },
+      { name: "google_create_search_campaign", desc: "Create a new Google Search campaign" },
+      { name: "google_create_display_campaign", desc: "Create a Display Network campaign" },
+      { name: "google_create_pmax_campaign", desc: "Create a Performance Max campaign" },
+      { name: "google_create_ad_group", desc: "Create an ad group inside a campaign" },
+      { name: "google_create_rsa", desc: "Create a Responsive Search Ad" },
+      { name: "google_add_keywords", desc: "Add keywords to an ad group" },
+      { name: "google_upload_asset", desc: "Upload an image asset" },
+      { name: "google_create_audience", desc: "Create a remarketing audience" },
+      { name: "google_set_location_targeting", desc: "Add geo targets to a campaign" },
+      { name: "google_set_device_bids", desc: "Set device bid adjustments" },
+      { name: "google_keyword_suggestions", desc: "Get keyword ideas from Keyword Planner" },
+      { name: "google_list_ad_groups", desc: "List ad groups under a campaign" },
+      { name: "google_update_campaign", desc: "Update campaign name, status, or budget" },
+      { name: "google_duplicate_campaign", desc: "Duplicate a campaign structure" },
     ],
     "meta_ads": [
       { name: "meta_list_campaigns", desc: "List Meta campaigns with performance" },
       { name: "meta_get_insights", desc: "Get Meta Ads insights" },
       { name: "meta_pause_campaign", desc: "Pause a campaign" },
       { name: "meta_enable_campaign", desc: "Enable a campaign" },
-      { name: "meta_create_campaign", desc: "Create a new campaign" },
+      { name: "meta_create_campaign", desc: "Create a Meta campaign" },
       { name: "meta_list_ad_sets", desc: "List ad sets" },
+      { name: "meta_create_ad_set", desc: "Create ad set with audience targeting" },
+      { name: "meta_create_ad_creative", desc: "Create ad creative (image/video)" },
+      { name: "meta_create_ad", desc: "Create an ad pairing ad set + creative" },
+      { name: "meta_upload_asset", desc: "Upload image or video asset" },
+      { name: "meta_list_audiences", desc: "List custom and lookalike audiences" },
+      { name: "meta_create_custom_audience", desc: "Create a website custom audience" },
+      { name: "meta_update_ad_set", desc: "Update ad set budget or targeting" },
+      { name: "meta_list_ads", desc: "List ads under an ad set or campaign" },
+      { name: "meta_duplicate", desc: "Duplicate a campaign, ad set, or ad" },
+      { name: "meta_get_account_info", desc: "Get account currency, pixels, and pages" },
     ],
     "linkedin_ads": [
       { name: "linkedin_list_campaigns", desc: "List LinkedIn campaigns" },
       { name: "linkedin_get_analytics", desc: "Get analytics for an account" },
       { name: "linkedin_pause_campaign", desc: "Pause a campaign" },
       { name: "linkedin_update_campaign", desc: "Update campaign budget or name" },
-    ],
-    "tiktok_ads": [
-      { name: "tiktok_list_campaigns", desc: "List TikTok campaigns" },
-      { name: "tiktok_get_reports", desc: "Get performance reports" },
-      { name: "tiktok_pause_campaign", desc: "Pause a campaign" },
-      { name: "tiktok_enable_campaign", desc: "Enable a campaign" },
-      { name: "tiktok_update_campaign", desc: "Update campaign name or budget" },
-      { name: "tiktok_list_ad_groups", desc: "List ad groups" },
+      { name: "linkedin_create_campaign", desc: "Create a Sponsored Content campaign" },
+      { name: "linkedin_create_creative", desc: "Create a Single Image Ad creative" },
+      { name: "linkedin_upload_asset", desc: "Upload an image asset to LinkedIn" },
+      { name: "linkedin_create_lead_form", desc: "Create a Lead Gen Form" },
+      { name: "linkedin_list_creatives", desc: "List campaign creatives" },
+      { name: "linkedin_set_targeting", desc: "Set audience targeting criteria" },
+      { name: "linkedin_search_targeting", desc: "Search targeting facet URNs by keyword" },
     ],
   };
 
   const totalTools = Object.values(toolsByPlatform).reduce((s, t) => s + t.length, 0);
-  res.json({ toolsByPlatform, totalTools, mcpEndpoint: "/mcp/sse", transport: "SSE" });
+  res.json({ toolsByPlatform, totalTools, mcpEndpoint: "/mcp/sse", transport: "SSE", systemPromptEnabled: true });
+});
+
+router.get("/campaigns", ...adminOnly, async (req, res) => {
+  const limit = Math.min(Number(req.query.limit ?? 50), 100);
+  const offset = Number(req.query.offset ?? 0);
+  const platform = req.query.platform as string | undefined;
+  const userId = req.query.userId as string | undefined;
+
+  const where = and(
+    platform ? eq(campaignDrafts.platform, platform) : undefined,
+    userId ? eq(campaignDrafts.userId, userId) : undefined,
+  );
+
+  const drafts = await db.select({
+    id: campaignDrafts.id,
+    userId: campaignDrafts.userId,
+    platform: campaignDrafts.platform,
+    stepCompleted: campaignDrafts.stepCompleted,
+    status: campaignDrafts.status,
+    draftData: campaignDrafts.draftData,
+    createdAt: campaignDrafts.createdAt,
+    updatedAt: campaignDrafts.updatedAt,
+    userEmail: users.email,
+  }).from(campaignDrafts)
+    .leftJoin(users, eq(campaignDrafts.userId, users.id))
+    .where(where)
+    .orderBy(desc(campaignDrafts.createdAt))
+    .limit(limit).offset(offset);
+
+  const [total] = await db.select({ count: count() }).from(campaignDrafts).where(where);
+  res.json({ campaigns: drafts, total: Number(total.count), limit, offset });
+});
+
+router.get("/assets", ...adminOnly, async (req, res) => {
+  const limit = Math.min(Number(req.query.limit ?? 50), 100);
+  const offset = Number(req.query.offset ?? 0);
+
+  const assetList = await db.select({
+    id: assets.id,
+    userId: assets.userId,
+    platform: assets.platform,
+    assetType: assets.assetType,
+    externalId: assets.externalId,
+    publicUrl: assets.publicUrl,
+    name: assets.name,
+    createdAt: assets.createdAt,
+    userEmail: users.email,
+  }).from(assets)
+    .leftJoin(users, eq(assets.userId, users.id))
+    .orderBy(desc(assets.createdAt))
+    .limit(limit).offset(offset);
+
+  const [total] = await db.select({ count: count() }).from(assets);
+  res.json({ assets: assetList, total: Number(total.count), limit, offset });
+});
+
+router.get("/api-health", ...adminOnly, async (_req, res) => {
+  const platformApis = [
+    { platform: "google_ads", name: "Google Ads", endpoint: "https://googleads.googleapis.com/v17/", requiredEnv: "GOOGLE_CLIENT_ID" },
+    { platform: "meta_ads", name: "Meta Ads", endpoint: "https://graph.facebook.com/v21.0/", requiredEnv: "META_APP_ID" },
+    { platform: "linkedin_ads", name: "LinkedIn Ads", endpoint: "https://api.linkedin.com/v2/", requiredEnv: "LINKEDIN_CLIENT_ID" },
+    { platform: "tiktok_ads", name: "TikTok Ads", endpoint: "https://business-api.tiktok.com/open_api/v1.3/", requiredEnv: "TIKTOK_APP_ID" },
+  ];
+
+  const now = new Date();
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+
+  const results = await Promise.all(platformApis.map(async (p) => {
+    const configured = !!process.env[p.requiredEnv];
+    const recentErrors = await db.select({ count: count() }).from(toolCalls)
+      .where(and(
+        eq(toolCalls.platform, p.platform),
+        eq(toolCalls.status, "error"),
+        gte(toolCalls.createdAt, oneHourAgo),
+      ));
+    const recentTotal = await db.select({ count: count() }).from(toolCalls)
+      .where(and(
+        eq(toolCalls.platform, p.platform),
+        gte(toolCalls.createdAt, oneHourAgo),
+      ));
+    const errorCount = Number(recentErrors[0]?.count ?? 0);
+    const totalCount = Number(recentTotal[0]?.count ?? 0);
+    const errorRate = totalCount > 0 ? errorCount / totalCount : 0;
+    return {
+      platform: p.platform,
+      name: p.name,
+      configured,
+      recentErrors: errorCount,
+      recentTotal: totalCount,
+      errorRate: Math.round(errorRate * 100),
+      status: !configured ? "unconfigured" : errorRate > 0.5 ? "degraded" : "healthy",
+    };
+  }));
+
+  res.json({ health: results, checkedAt: now.toISOString() });
+});
+
+router.get("/token-expiry", ...adminOnly, async (_req, res) => {
+  const now = new Date();
+  const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+  const allAccounts = await db.select({
+    id: connectedAccounts.id,
+    userId: connectedAccounts.userId,
+    platform: connectedAccounts.platform,
+    accountName: connectedAccounts.accountName,
+    tokenExpiresAt: connectedAccounts.tokenExpiresAt,
+    updatedAt: connectedAccounts.updatedAt,
+    userEmail: users.email,
+  }).from(connectedAccounts)
+    .leftJoin(users, eq(connectedAccounts.userId, users.id))
+    .orderBy(connectedAccounts.tokenExpiresAt);
+
+  const expiringSoon = allAccounts.filter((a) =>
+    a.tokenExpiresAt && a.tokenExpiresAt <= sevenDaysFromNow
+  );
+  const expired = allAccounts.filter((a) =>
+    a.tokenExpiresAt && a.tokenExpiresAt < now
+  );
+
+  res.json({
+    all: allAccounts,
+    expiringSoon,
+    expired,
+    checkedAt: now.toISOString(),
+  });
 });
 
 export default router;

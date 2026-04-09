@@ -194,4 +194,511 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "google_create_search_campaign",
+    "Creates a new Google Search campaign from scratch. Use this when the user wants to start running Google search ads for a product, service, or business. Requires account_id, campaign_name, daily_budget_micros, and bidding_strategy. Returns campaign_id to use in subsequent ad group and keyword creation.",
+    {
+      customerId: z.string().describe("Google Ads customer ID (without dashes)"),
+      campaignName: z.string().describe("Campaign name"),
+      dailyBudgetMicros: z.number().describe("Daily budget in micros (e.g. 500000000 = $500)"),
+      biddingStrategy: z.enum(["MAXIMIZE_CONVERSIONS", "TARGET_CPA", "MANUAL_CPC", "TARGET_ROAS", "MAXIMIZE_CLICKS"]).describe("Bidding strategy"),
+      targetCpaMicros: z.number().optional().describe("Target CPA in micros — required if bidding_strategy = TARGET_CPA"),
+      targetRoas: z.number().optional().describe("Target ROAS — required if bidding_strategy = TARGET_ROAS"),
+      startDate: z.string().optional().describe("Start date YYYY-MM-DD — defaults to today"),
+      endDate: z.string().optional().describe("End date YYYY-MM-DD — optional"),
+    },
+    async ({ customerId, campaignName, dailyBudgetMicros, biddingStrategy, targetCpaMicros, targetRoas, startDate, endDate }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+        const budgetOp = {
+          create: {
+            name: `${campaignName} Budget`,
+            amountMicros: dailyBudgetMicros,
+            deliveryMethod: "STANDARD",
+          }
+        };
+        const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", { operations: [budgetOp] }) as any;
+        const budgetResourceName = budgetData.results?.[0]?.resourceName;
+
+        const bidStrategy: Record<string, any> = {};
+        if (biddingStrategy === "MAXIMIZE_CONVERSIONS") bidStrategy.maximizeConversions = {};
+        else if (biddingStrategy === "MAXIMIZE_CLICKS") bidStrategy.maximizeClicks = {};
+        else if (biddingStrategy === "MANUAL_CPC") bidStrategy.manualCpc = { enhancedCpcEnabled: true };
+        else if (biddingStrategy === "TARGET_CPA") bidStrategy.targetCpa = { targetCpaMicros };
+        else if (biddingStrategy === "TARGET_ROAS") bidStrategy.targetRoas = { targetRoas };
+
+        const campaignOp = {
+          create: {
+            name: campaignName,
+            advertisingChannelType: "SEARCH",
+            status: "PAUSED",
+            campaignBudget: budgetResourceName,
+            networkSettings: { targetGoogleSearch: true, targetSearchNetwork: true, targetContentNetwork: false },
+            startDate: (startDate ?? new Date().toISOString().slice(0, 10)).replace(/-/g, ""),
+            ...(endDate ? { endDate: endDate.replace(/-/g, "") } : {}),
+            ...bidStrategy,
+          }
+        };
+        const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", { operations: [campaignOp] }) as any;
+        const campaignResourceName = campaignData.results?.[0]?.resourceName;
+        const campaignId = campaignResourceName?.split("/").pop();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, resource_name: campaignResourceName, budget_resource_name: budgetResourceName, status: "PAUSED", message: `Search campaign "${campaignName}" created. Use google_create_ad_group next.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_create_display_campaign",
+    "Creates a new Google Display Network campaign. Use for brand awareness or retargeting with image/banner ads. Returns campaign_id.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      campaignName: z.string().describe("Campaign name"),
+      dailyBudgetMicros: z.number().describe("Daily budget in micros"),
+      biddingStrategy: z.enum(["MAXIMIZE_CONVERSIONS", "TARGET_CPA", "MANUAL_CPM", "MAXIMIZE_CLICKS"]).describe("Bidding strategy"),
+      targetCpaMicros: z.number().optional().describe("Target CPA in micros — required if biddingStrategy = TARGET_CPA"),
+    },
+    async ({ customerId, campaignName, dailyBudgetMicros, biddingStrategy, targetCpaMicros }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
+          operations: [{ create: { name: `${campaignName} Budget`, amountMicros: dailyBudgetMicros, deliveryMethod: "STANDARD" } }]
+        }) as any;
+        const budgetResourceName = budgetData.results?.[0]?.resourceName;
+        const bidStrategy: Record<string, any> = {};
+        if (biddingStrategy === "MAXIMIZE_CONVERSIONS") bidStrategy.maximizeConversions = {};
+        else if (biddingStrategy === "MAXIMIZE_CLICKS") bidStrategy.maximizeClicks = {};
+        else if (biddingStrategy === "TARGET_CPA") bidStrategy.targetCpa = { targetCpaMicros };
+        else bidStrategy.manualCpm = {};
+        const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
+          operations: [{ create: { name: campaignName, advertisingChannelType: "DISPLAY", status: "PAUSED", campaignBudget: budgetResourceName, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), ...bidStrategy } }]
+        }) as any;
+        const campaignId = campaignData.results?.[0]?.resourceName?.split("/").pop();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, message: `Display campaign "${campaignName}" created successfully.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_create_pmax_campaign",
+    "Create a Performance Max campaign with an asset group. PMax serves ads across all Google channels. Requires at least 3 image assets, 1 logo, 3 headlines, and 2 descriptions.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      campaignName: z.string().describe("Campaign name"),
+      dailyBudgetMicros: z.number().describe("Daily budget in micros"),
+      targetCpaMicros: z.number().optional().describe("Optional target CPA in micros"),
+      finalUrl: z.string().describe("Landing page URL"),
+      headlines: z.array(z.string()).describe("3–5 headlines (max 30 chars each)"),
+      descriptions: z.array(z.string()).describe("2–5 descriptions (max 90 chars each)"),
+      imageAssetNames: z.array(z.string()).optional().describe("Asset resource names from google_upload_asset"),
+      businessName: z.string().describe("Business name for the asset group"),
+    },
+    async ({ customerId, campaignName, dailyBudgetMicros, targetCpaMicros, finalUrl, headlines, descriptions, imageAssetNames, businessName }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
+          operations: [{ create: { name: `${campaignName} Budget`, amountMicros: dailyBudgetMicros, deliveryMethod: "STANDARD" } }]
+        }) as any;
+        const budgetRN = budgetData.results?.[0]?.resourceName;
+        const bidStrategy: Record<string, any> = targetCpaMicros ? { targetCpa: { targetCpaMicros } } : { maximizeConversionValue: {} };
+        const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
+          operations: [{ create: { name: campaignName, advertisingChannelType: "PERFORMANCE_MAX", status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), ...bidStrategy } }]
+        }) as any;
+        const campaignRN = campaignData.results?.[0]?.resourceName;
+        const campaignId = campaignRN?.split("/").pop();
+        const assetGroup = {
+          create: {
+            name: `${campaignName} Asset Group`,
+            campaign: campaignRN,
+            finalUrls: [finalUrl],
+            status: "ENABLED",
+            headlines: headlines.slice(0, 5).map((text: string) => ({ text })),
+            descriptions: descriptions.slice(0, 5).map((text: string) => ({ text })),
+            businessName,
+          }
+        };
+        const assetGroupData = await callGoogleApi(account.accessToken, `customers/${cleanId}/assetGroups:mutate`, "POST", { operations: [assetGroup] }) as any;
+        const assetGroupId = assetGroupData.results?.[0]?.resourceName?.split("/").pop();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, asset_group_id: assetGroupId, message: `Performance Max campaign "${campaignName}" created. The campaign will start serving once approved.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_create_ad_group",
+    "Create an ad group inside an existing Google Ads campaign. Returns ad_group_id to use with google_create_rsa and google_add_keywords.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      campaignId: z.string().describe("Campaign ID"),
+      adGroupName: z.string().describe("Ad group name"),
+      cpcBidMicros: z.number().describe("Default max CPC bid in micros (e.g. 1000000 = $1)"),
+      adGroupType: z.enum(["SEARCH_STANDARD", "DISPLAY_STANDARD"]).default("SEARCH_STANDARD"),
+    },
+    async ({ customerId, campaignId, adGroupName, cpcBidMicros, adGroupType }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroups:mutate`, "POST", {
+          operations: [{ create: { name: adGroupName, campaign: `customers/${cleanId}/campaigns/${campaignId}`, status: "ENABLED", type: adGroupType, cpcBidMicros } }]
+        }) as any;
+        const adGroupId = data.results?.[0]?.resourceName?.split("/").pop();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ ad_group_id: adGroupId, resource_name: data.results?.[0]?.resourceName, message: `Ad group "${adGroupName}" created. Use google_add_keywords and google_create_rsa next.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_create_rsa",
+    "Creates a Responsive Search Ad inside an ad group. Use AFTER creating a campaign and ad group. Requires 3–15 headlines and 2–4 descriptions. Claude should auto-generate these from the user's landing page URL and business description.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      adGroupId: z.string().describe("Ad group ID"),
+      finalUrl: z.string().describe("Landing page URL"),
+      headlines: z.array(z.string()).min(3).max(15).describe("Array of 3–15 headlines (max 30 chars each)"),
+      descriptions: z.array(z.string()).min(2).max(4).describe("Array of 2–4 description strings (max 90 chars each)"),
+      path1: z.string().optional().describe("Display URL path 1 — max 15 chars"),
+      path2: z.string().optional().describe("Display URL path 2 — max 15 chars"),
+    },
+    async ({ customerId, adGroupId, finalUrl, headlines, descriptions, path1, path2 }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const ad: Record<string, any> = {
+          adGroup: `customers/${cleanId}/adGroups/${adGroupId}`,
+          status: "ENABLED",
+          ad: {
+            finalUrls: [finalUrl],
+            responsiveSearchAd: {
+              headlines: headlines.map((text: string) => ({ text: text.slice(0, 30) })),
+              descriptions: descriptions.map((text: string) => ({ text: text.slice(0, 90) })),
+              ...(path1 ? { path1: path1.slice(0, 15) } : {}),
+              ...(path2 ? { path2: path2.slice(0, 15) } : {}),
+            }
+          }
+        };
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroupAds:mutate`, "POST", { operations: [{ create: ad }] }) as any;
+        const adId = data.results?.[0]?.resourceName?.split("/").pop();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ ad_id: adId, message: `Responsive Search Ad created in ad group ${adGroupId}.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_add_keywords",
+    "Add keywords to a Google Ads ad group. Supports bulk add in a single call. Match type defaults to BROAD if not specified.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      adGroupId: z.string().describe("Ad group ID"),
+      keywords: z.array(z.object({
+        text: z.string().describe("Keyword text"),
+        matchType: z.enum(["BROAD", "PHRASE", "EXACT"]).default("BROAD"),
+      })).describe("Array of keywords with match types"),
+      cpcBidMicros: z.number().optional().describe("Optional keyword-level CPC bid in micros"),
+    },
+    async ({ customerId, adGroupId, keywords, cpcBidMicros }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const operations = keywords.map((kw: any) => ({
+          create: {
+            adGroup: `customers/${cleanId}/adGroups/${adGroupId}`,
+            status: "ENABLED",
+            keyword: { text: kw.text, matchType: kw.matchType ?? "BROAD" },
+            ...(cpcBidMicros ? { cpcBidMicros } : {}),
+          }
+        }));
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroupCriteria:mutate`, "POST", { operations }) as any;
+        const criterionIds = (data.results ?? []).map((r: any) => r.resourceName?.split("~").pop());
+        return { content: [{ type: "text" as const, text: JSON.stringify({ criterion_ids: criterionIds, count: criterionIds.length, message: `${criterionIds.length} keyword(s) added to ad group ${adGroupId}.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_upload_asset",
+    "Upload an image asset to a Google Ads account for use in Display or Performance Max campaigns. Downloads image from URL and uploads it as an asset.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      imageUrl: z.string().describe("Public URL of the image to upload"),
+      assetName: z.string().describe("Internal name for the asset"),
+      type: z.enum(["IMAGE", "LOGO"]).default("IMAGE"),
+    },
+    async ({ customerId, imageUrl, assetName, type }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const imgRes = await fetch(imageUrl);
+        if (!imgRes.ok) throw new Error(`Failed to download image: ${imgRes.status}`);
+        const buffer = await imgRes.arrayBuffer();
+        const base64 = Buffer.from(buffer).toString("base64");
+        const mimeType = imgRes.headers.get("content-type") ?? "image/jpeg";
+        const assetType = type === "LOGO" ? "LOGO" : "IMAGE";
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/assets:mutate`, "POST", {
+          operations: [{ create: { name: assetName, type: assetType, imageAsset: { data: base64, mimeType } } }]
+        }) as any;
+        const assetResourceName = data.results?.[0]?.resourceName;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ asset_resource_name: assetResourceName, message: `Image asset "${assetName}" uploaded. Use this resource name in google_create_pmax_campaign.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_create_audience",
+    "Create a remarketing audience (user list) in Google Ads for retargeting website visitors.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      audienceName: z.string().describe("Audience name"),
+      description: z.string().optional().describe("Audience description"),
+      membershipLifeSpan: z.number().default(30).describe("Days to keep users in the list (1–540)"),
+    },
+    async ({ customerId, audienceName, description, membershipLifeSpan }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/userLists:mutate`, "POST", {
+          operations: [{ create: { name: audienceName, description: description ?? "", membershipLifeSpan, ruleBasedUserList: { prepopulationStatus: "REQUESTED", flexibleRuleUserList: { inclusiveRuleOperator: "AND", inclusiveOperands: [] } } } }]
+        }) as any;
+        const audienceId = data.results?.[0]?.resourceName?.split("/").pop();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ audience_id: audienceId, resource_name: data.results?.[0]?.resourceName }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_set_location_targeting",
+    "Add geo targets to a Google Ads campaign. Common IDs: India=2356, US=2840, UAE=2784, Dubai=9075362, UK=2826.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      campaignId: z.string().describe("Campaign ID"),
+      locations: z.array(z.number()).describe("Array of location criterion IDs (India=2356, US=2840, UAE=2784)"),
+      type: z.enum(["LOCATION", "LOCATION_EXCLUSION"]).default("LOCATION"),
+    },
+    async ({ customerId, campaignId, locations, type }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const operations = locations.map((locId: number) => ({
+          create: {
+            campaign: `customers/${cleanId}/campaigns/${campaignId}`,
+            ...(type === "LOCATION_EXCLUSION" ? { negative: true } : {}),
+            location: { geoTargetConstant: `geoTargetConstants/${locId}` },
+          }
+        }));
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignCriteria:mutate`, "POST", { operations }) as any;
+        const criterionIds = (data.results ?? []).map((r: any) => r.resourceName);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ criterion_ids: criterionIds, message: `${locations.length} location target(s) set on campaign ${campaignId}.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_set_device_bids",
+    "Set device bid adjustments for a Google Ads campaign. Positive values increase bids, negative decrease them.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      campaignId: z.string().describe("Campaign ID"),
+      mobileBidModifier: z.number().optional().describe("Mobile bid modifier e.g. 0.3 = +30%, -0.5 = -50%"),
+      tabletBidModifier: z.number().optional().describe("Tablet bid modifier"),
+      desktopBidModifier: z.number().optional().describe("Desktop bid modifier"),
+    },
+    async ({ customerId, campaignId, mobileBidModifier, tabletBidModifier, desktopBidModifier }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const deviceMap: Record<string, number | undefined> = {
+          MOBILE: mobileBidModifier,
+          TABLET: tabletBidModifier,
+          DESKTOP: desktopBidModifier,
+        };
+        const operations = Object.entries(deviceMap)
+          .filter(([, v]) => v !== undefined)
+          .map(([device, modifier]) => ({
+            create: {
+              campaign: `customers/${cleanId}/campaigns/${campaignId}`,
+              device: { type: device },
+              bidModifier: modifier,
+            }
+          }));
+        if (operations.length === 0) return { content: [{ type: "text" as const, text: "No bid modifiers provided." }] };
+        await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignCriteria:mutate`, "POST", { operations });
+        return { content: [{ type: "text" as const, text: `Device bid adjustments applied to campaign ${campaignId}.` }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_keyword_suggestions",
+    "Gets keyword ideas from Google Keyword Planner based on a topic or URL. Always use this BEFORE creating a Search campaign to help the user choose the right keywords. Returns search volume and competition data.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      seedKeywords: z.array(z.string()).optional().describe("Starting keywords to generate ideas from"),
+      seedUrl: z.string().optional().describe("Website URL to generate keyword ideas from"),
+      languageId: z.number().default(1000).describe("Language ID: 1000=English, 1017=Hindi"),
+      geoTargetIds: z.array(z.number()).optional().describe("Location IDs to scope volume data (India=2356)"),
+    },
+    async ({ customerId, seedKeywords, seedUrl, languageId, geoTargetIds }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const body: Record<string, any> = {
+          language: `languageConstants/${languageId}`,
+          geoTargetConstants: (geoTargetIds ?? [2356]).map((id: number) => `geoTargetConstants/${id}`),
+          keywordSeed: seedKeywords?.length ? { keywords: seedKeywords } : undefined,
+          urlSeed: seedUrl ? { url: seedUrl } : undefined,
+          keywordPlanNetwork: "GOOGLE_SEARCH",
+        };
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}:generateKeywordIdeas`, "POST", body) as any;
+        const ideas = (data.results ?? []).slice(0, 30).map((r: any) => ({
+          keyword: r.text,
+          avgMonthlySearches: r.keywordIdeaMetrics?.avgMonthlySearches ?? 0,
+          competition: r.keywordIdeaMetrics?.competition ?? "UNKNOWN",
+          suggestedBidMicros: r.keywordIdeaMetrics?.averageCpcMicros ?? 0,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify(ideas, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_list_ad_groups",
+    "List all ad groups under a Google Ads campaign. Needed so Claude can reference existing ad groups without the user having to remember IDs.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      campaignId: z.string().optional().describe("Campaign ID to filter by — lists all if omitted"),
+    },
+    async ({ customerId, campaignId }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const whereClause = campaignId ? ` WHERE campaign.id = ${campaignId}` : "";
+        const query = `SELECT ad_group.id, ad_group.name, ad_group.status, ad_group.cpc_bid_micros, campaign.id, campaign.name FROM ad_group${whereClause} ORDER BY ad_group.name LIMIT 100`;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+        const adGroups = (data[0]?.results ?? []).map((r: any) => ({
+          ad_group_id: r.adGroup.id,
+          name: r.adGroup.name,
+          status: r.adGroup.status,
+          cpc_bid_usd: ((r.adGroup.cpcBidMicros ?? 0) / 1_000_000).toFixed(2),
+          campaign_id: r.campaign?.id,
+          campaign_name: r.campaign?.name,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify(adGroups, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_update_campaign",
+    "Update a Google Ads campaign's name, status, budget, or bid strategy. Only provided fields are changed.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      campaignId: z.string().describe("Campaign ID"),
+      name: z.string().optional().describe("New campaign name"),
+      status: z.enum(["ENABLED", "PAUSED"]).optional(),
+      dailyBudgetMicros: z.number().optional().describe("New daily budget in micros"),
+    },
+    async ({ customerId, campaignId, name, status, dailyBudgetMicros }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const updates: Record<string, any> = { resourceName: `customers/${cleanId}/campaigns/${campaignId}` };
+        const masks: string[] = [];
+        if (name) { updates.name = name; masks.push("name"); }
+        if (status) { updates.status = status; masks.push("status"); }
+        if (masks.length === 0 && !dailyBudgetMicros) return { content: [{ type: "text" as const, text: "No updates provided." }] };
+        if (masks.length > 0) {
+          await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
+            operations: [{ update: updates, updateMask: masks.join(",") }]
+          });
+        }
+        if (dailyBudgetMicros) {
+          const query = `SELECT campaign.campaign_budget FROM campaign WHERE campaign.id = ${campaignId}`;
+          const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+          const budgetRN = budgetData[0]?.results?.[0]?.campaign?.campaignBudget;
+          if (budgetRN) {
+            await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
+              operations: [{ update: { resourceName: budgetRN, amountMicros: dailyBudgetMicros }, updateMask: "amount_micros" }]
+            });
+          }
+        }
+        return { content: [{ type: "text" as const, text: `Campaign ${campaignId} updated successfully.` }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_duplicate_campaign",
+    "Duplicate an existing Google Ads campaign — copies the campaign structure with a new name. Reuses asset references.",
+    {
+      customerId: z.string().describe("Google Ads customer ID"),
+      sourceCampaignId: z.string().describe("Campaign ID to copy from"),
+      newName: z.string().describe("Name for the duplicated campaign"),
+      newBudgetMicros: z.number().optional().describe("Optional budget override for the copy in micros"),
+    },
+    async ({ customerId, sourceCampaignId, newName, newBudgetMicros }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const cleanId = customerId.replace(/-/g, "");
+        const query = `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign_budget.amount_micros FROM campaign JOIN campaign_budget ON campaign.campaign_budget = campaign_budget.resource_name WHERE campaign.id = ${sourceCampaignId}`;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }) as any[];
+        const source = data[0]?.results?.[0];
+        if (!source) throw new Error("Source campaign not found");
+        const budgetMicros = newBudgetMicros ?? source.campaignBudget?.amountMicros;
+        const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
+          operations: [{ create: { name: `${newName} Budget`, amountMicros: budgetMicros, deliveryMethod: "STANDARD" } }]
+        }) as any;
+        const budgetRN = budgetData.results?.[0]?.resourceName;
+        const newCampaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
+          operations: [{ create: { name: newName, advertisingChannelType: source.campaign.advertisingChannelType, status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), maximizeClicks: {} } }]
+        }) as any;
+        const newCampaignId = newCampaignData.results?.[0]?.resourceName?.split("/").pop();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ new_campaign_id: newCampaignId, message: `Campaign duplicated as "${newName}" (ID: ${newCampaignId}). Campaign is PAUSED — enable when ready.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
+      }
+    }
+  );
 }

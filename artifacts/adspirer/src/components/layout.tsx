@@ -81,6 +81,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 { name: "Alerts",           href: "/admin?tab=alerts",             icon: Bell,        badge: null },
                 { name: "Tool Calls",       href: "/admin?tab=tool-calls",         icon: Activity,    badge: null },
                 { name: "MCP Tools",        href: "/admin?tab=mcp-tools",          icon: Server,      badge: null },
+                { name: "Campaign Log",     href: "/admin?tab=campaign-log",       icon: Globe,       badge: null },
+                { name: "Asset Library",    href: "/admin?tab=asset-library",      icon: BookOpen,    badge: null },
+                { name: "Token Expiry",     href: "/admin?tab=token-expiry",       icon: Key,         badge: null },
               ].map((item) => {
                 const active = location === item.href || (item.href !== "/admin" && location.startsWith("/admin") && typeof window !== "undefined" && window.location.search === `?tab=${item.href.split("?tab=")[1]}`);
                 return (
