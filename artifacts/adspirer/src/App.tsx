@@ -11,6 +11,10 @@ import SetupPage from "@/pages/setup";
 import PricingPage from "@/pages/pricing";
 import SettingsPage from "@/pages/settings";
 import AdminPage from "@/pages/admin";
+import DocsPage from "@/pages/docs";
+import AboutPage from "@/pages/about";
+import PrivacyPage from "@/pages/privacy";
+import TermsPage from "@/pages/terms";
 import { Layout } from "@/components/layout";
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -112,6 +116,11 @@ function ClerkProviderWithRoutes() {
             <Route path="/sign-in/*?" component={SignInPage} />
             <Route path="/sign-up/*?" component={SignUpPage} />
             <Route path="/pricing" component={PricingPage} />
+            <Route path="/docs" component={DocsPage} />
+            <Route path="/docs/:slug" component={DocsPage} />
+            <Route path="/about" component={AboutPage} />
+            <Route path="/privacy" component={PrivacyPage} />
+            <Route path="/terms" component={TermsPage} />
             <ProtectedRoute path="/dashboard" component={DashboardPage} />
             <ProtectedRoute path="/setup" component={SetupPage} />
             <ProtectedRoute path="/settings" component={SettingsPage} />

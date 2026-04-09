@@ -68,7 +68,7 @@ export default function PricingPage() {
           </div>
           <h1 className="text-4xl md:text-5xl font-bold mb-4 text-gray-900">Simple, transparent pricing</h1>
           <p className="text-muted-foreground max-w-xl mx-auto">
-            Every time your AI asks Adspirer for data or makes a change, that's one tool call. Pay for what you use.
+            Every time your AI asks Digital Rubix for data or makes a change, that's one tool call. Pay for what you use.
           </p>
         </div>
 

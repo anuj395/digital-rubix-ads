@@ -13,7 +13,7 @@ const AI_CLIENTS = [
     transport: "SSE",
     steps: [
       { title: "Open Claude settings", desc: 'In Claude.ai, click your profile → "Settings" → "Integrations" → "Add MCP server"' },
-      { title: "Enter the server URL", desc: 'Paste your Adspirer MCP SSE URL in the "Server URL" field.' },
+      { title: "Enter the server URL", desc: 'Paste your Digital Rubix MCP SSE URL in the "Server URL" field.' },
       { title: "Add your API key", desc: 'In the "Authentication" section, add a header: Key: Authorization, Value: Bearer YOUR_API_KEY' },
       { title: "Save and test", desc: 'Click Save. You should see "adspirer-mcp" appear in your connected integrations. Try asking Claude: "List my Google Ads campaigns"' },
     ],
@@ -25,7 +25,7 @@ const AI_CLIENTS = [
     icon: "🖥️",
     transport: "SSE",
     steps: [
-      { title: "Run the install command", desc: "In your terminal, run the command below to add Adspirer to Claude Code." },
+      { title: "Run the install command", desc: "In your terminal, run the command below to add Digital Rubix to Claude Code." },
       { title: "Verify installation", desc: 'Run `claude mcp list` to confirm "adspirer" appears.' },
       { title: "Start using it", desc: 'In any Claude Code session, ask: "Show me my Meta Ads performance for last week"' },
     ],
@@ -38,8 +38,8 @@ const AI_CLIENTS = [
     transport: "SSE",
     steps: [
       { title: "Open ChatGPT settings", desc: 'Go to chatgpt.com → Settings → "Connectors" → "Add custom connector"' },
-      { title: "Add your MCP URL", desc: 'Enter the Adspirer SSE URL and name it "Adspirer".' },
-      { title: "Set authentication", desc: 'Select "Bearer token" authentication and paste your Adspirer API key.' },
+      { title: "Add your MCP URL", desc: 'Enter the Digital Rubix SSE URL and name it "Digital Rubix".' },
+      { title: "Set authentication", desc: 'Select "Bearer token" authentication and paste your Digital Rubix API key.' },
       { title: "Save and start chatting", desc: 'Save the connector. Start a new chat and ask: "List my TikTok campaigns"' },
     ],
     configSnippet: null,
@@ -51,7 +51,7 @@ const AI_CLIENTS = [
     transport: "SSE",
     steps: [
       { title: "Open MCP settings", desc: 'In Cursor, press Cmd+Shift+J → Select "MCP" tab → Click "Add new MCP server"' },
-      { title: "Configure the server", desc: 'Name: Adspirer, Type: SSE, URL: your Adspirer MCP URL' },
+      { title: "Configure the server", desc: 'Name: Digital Rubix, Type: SSE, URL: your Digital Rubix MCP URL' },
       { title: "Add authentication header", desc: 'Add header — Key: Authorization, Value: Bearer YOUR_API_KEY' },
       { title: "Use in Cursor chat", desc: 'Open Cursor chat (Cmd+L) and ask: "What are my top Google Ads campaigns this month?"' },
     ],
@@ -72,7 +72,7 @@ const AI_CLIENTS = [
     transport: "SSE",
     steps: [
       { title: "Install Gemini CLI", desc: 'Run `npm install -g @google-ai/gemini-cli` if you haven\'t already.' },
-      { title: "Add Adspirer as MCP server", desc: 'Run the command below to register Adspirer.' },
+      { title: "Add Digital Rubix as MCP server", desc: 'Run the command below to register Digital Rubix.' },
       { title: "Start chatting", desc: 'Run `gemini` and ask: "Show me my LinkedIn Ads analytics"' },
     ],
     configSnippet: (url: string, key: string) => `gemini mcp add adspirer --url ${url} --header "Authorization: Bearer ${key}"`,
@@ -106,7 +106,7 @@ export default function SetupPage() {
     <div className="max-w-4xl mx-auto space-y-8">
       <div>
         <h1 className="text-2xl font-bold">AI Client Setup</h1>
-        <p className="text-muted-foreground mt-1">Connect your AI assistant to Adspirer's MCP server in minutes.</p>
+        <p className="text-muted-foreground mt-1">Connect your AI assistant to Digital Rubix's MCP server in minutes.</p>
       </div>
 
       {!isKeyAvailable && (

@@ -439,7 +439,7 @@ export default function AdminPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Admin Panel</h1>
-          <p className="text-muted-foreground text-sm mt-1">Full platform management for Adspirer</p>
+          <p className="text-muted-foreground text-sm mt-1">Full platform management for Digital Rubix</p>
         </div>
         <Badge className="bg-red-500/20 text-red-400 border-red-500/30 text-xs px-3 py-1">Super Admin</Badge>
       </div>

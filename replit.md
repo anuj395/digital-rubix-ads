@@ -1,8 +1,8 @@
-# Adspirer — MCP Server SaaS for Advertising
+# Digital Rubix — Ads Campaigns (MCP Server SaaS for Advertising)
 
 ## Overview
 
-Adspirer is a hosted MCP (Model Context Protocol) server that lets users connect their ad accounts (Google Ads, Meta Ads, LinkedIn Ads, TikTok Ads) and manage them through AI assistants like Claude, ChatGPT, Cursor, and Gemini via natural language.
+Digital Rubix Ads Campaigns is a hosted MCP (Model Context Protocol) server that lets users connect their ad accounts (Google Ads, Meta Ads, LinkedIn Ads, TikTok Ads) and manage them through AI assistants like Claude, ChatGPT, Cursor, and Gemini via natural language.
 
 ## Architecture
 
@@ -10,7 +10,7 @@ pnpm monorepo with TypeScript throughout.
 
 | Package | Path | Purpose |
 |---|---|---|
-| `@workspace/adspirer` | `artifacts/adspirer/` | React + Vite frontend (landing, dashboard, setup, pricing, settings) |
+| `@workspace/adspirer` | `artifacts/adspirer/` | React + Vite frontend (landing, dashboard, setup, pricing, settings, docs, about, privacy, terms) |
 | `@workspace/api-server` | `artifacts/api-server/` | Express 5 API + MCP server (SSE transport) |
 | `@workspace/db` | `lib/db/` | Drizzle ORM schema + PostgreSQL client |
 
