@@ -15,7 +15,7 @@ async function getGoogleAccount(userId: string) {
 
 async function callGoogleApi(accessToken: string, path: string, method = "GET", body?: object) {
   return withRetry(async () => {
-    const res = await fetch(`https://googleads.googleapis.com/v17/${path}`, {
+    const res = await fetch(`https://googleads.googleapis.com/v19/${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${accessToken}`,

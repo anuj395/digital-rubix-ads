@@ -60,7 +60,7 @@ async function getValidToken(account: any): Promise<string | null> {
 }
 
 async function fetchAccessibleCustomers(accessToken: string, developerToken: string): Promise<any[]> {
-  const res = await fetch("https://googleads.googleapis.com/v17/customers:listAccessibleCustomers", {
+  const res = await fetch("https://googleads.googleapis.com/v19/customers:listAccessibleCustomers", {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "developer-token": developerToken,
@@ -76,7 +76,7 @@ async function fetchAccessibleCustomers(accessToken: string, developerToken: str
     resourceNames.slice(0, 20).map(async (rn) => {
       const id = rn.replace("customers/", "");
       try {
-        const infoRes = await fetch(`https://googleads.googleapis.com/v17/${rn}?fieldMask=id,descriptiveName,currencyCode,timeZone,manager,testAccount`, {
+        const infoRes = await fetch(`https://googleads.googleapis.com/v19/${rn}?fieldMask=id,descriptiveName,currencyCode,timeZone,manager,testAccount`, {
           headers: {
             Authorization: `Bearer ${accessToken}`,
             "developer-token": developerToken,
