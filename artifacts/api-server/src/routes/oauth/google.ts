@@ -19,6 +19,10 @@ const SCOPES = [
 ].join(" ");
 
 router.get("/connect", requireAuth(), (_req, res) => {
+  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+    res.status(400).json({ error: "Google Ads OAuth credentials are not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables." });
+    return;
+  }
   const state = crypto.randomUUID();
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", GOOGLE_CLIENT_ID);

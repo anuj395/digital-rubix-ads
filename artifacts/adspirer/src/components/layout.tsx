@@ -87,15 +87,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
           <div className="mt-4 pt-4 border-t">
             <p className="px-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Resources</p>
-            <a
-              href="https://www.adspirer.com/docs/introduction"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            <Link
+              href="/setup"
+              onClick={() => setSidebarOpen(false)}
+              className={cn(
+                "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                location === "/setup" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground hover:bg-muted"
+              )}
             >
               <BookOpen className="w-4 h-4" />
               Documentation
-            </a>
+            </Link>
           </div>
         </nav>
 

@@ -12,6 +12,10 @@ const BASE_URL = process.env.PUBLIC_URL ?? "http://localhost:3000";
 const REDIRECT_URI = `${BASE_URL}/api/oauth/tiktok/callback`;
 
 router.get("/connect", requireAuth(), (_req, res) => {
+  if (!TIKTOK_APP_ID || !TIKTOK_APP_SECRET) {
+    res.status(400).json({ error: "TikTok Ads OAuth credentials are not configured. Add TIKTOK_APP_ID and TIKTOK_APP_SECRET environment variables." });
+    return;
+  }
   const state = crypto.randomUUID();
   const url = new URL("https://business-api.tiktok.com/portal/auth");
   url.searchParams.set("app_id", TIKTOK_APP_ID);

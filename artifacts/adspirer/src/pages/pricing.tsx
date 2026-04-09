@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Zap, ArrowLeft } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const PLANS = [
   {
@@ -51,22 +52,22 @@ const PLANS = [
 
 export default function PricingPage() {
   return (
-    <div className="min-h-screen bg-[#0a0f1e] text-white py-16 px-6">
+    <div className="min-h-screen bg-white py-16 px-6">
       <div className="max-w-6xl mx-auto">
         <div className="mb-10">
-          <Link href="/" className="inline-flex items-center gap-2 text-white/50 hover:text-white text-sm transition-colors">
+          <Link href="/" className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground text-sm transition-colors">
             <ArrowLeft className="w-4 h-4" />
             Back to home
           </Link>
         </div>
 
         <div className="text-center mb-16">
-          <div className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/20 rounded-full px-4 py-1.5 text-sm text-blue-400 mb-6">
+          <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-4 py-1.5 text-sm text-blue-600 mb-6">
             <Zap className="w-3.5 h-3.5" />
             Pricing is based on tool calls, not ad spend
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold mb-4">Simple, transparent pricing</h1>
-          <p className="text-white/50 max-w-xl mx-auto">
+          <h1 className="text-4xl md:text-5xl font-bold mb-4 text-gray-900">Simple, transparent pricing</h1>
+          <p className="text-muted-foreground max-w-xl mx-auto">
             Every time your AI asks Adspirer for data or makes a change, that's one tool call. Pay for what you use.
           </p>
         </div>
@@ -75,33 +76,37 @@ export default function PricingPage() {
           {PLANS.map((plan) => (
             <div
               key={plan.name}
-              className={`rounded-2xl p-6 border flex flex-col ${
+              className={cn(
+                "rounded-2xl p-6 border flex flex-col",
                 plan.highlight
-                  ? "bg-blue-600/20 border-blue-500/50 ring-1 ring-blue-500/30"
-                  : "bg-white/5 border-white/10"
-              }`}
+                  ? "bg-blue-600 border-blue-600 text-white ring-2 ring-blue-600 ring-offset-2"
+                  : "bg-white border-gray-200 shadow-sm"
+              )}
             >
               {plan.highlight && (
-                <div className="text-xs font-semibold text-blue-400 uppercase tracking-widest mb-4">Most popular</div>
+                <div className="text-xs font-semibold text-blue-200 uppercase tracking-widest mb-4">Most popular</div>
               )}
-              <h2 className="text-xl font-bold mb-1">{plan.name}</h2>
+              <h2 className={cn("text-xl font-bold mb-1", plan.highlight ? "text-white" : "text-gray-900")}>{plan.name}</h2>
               <div className="flex items-end gap-1 mb-2">
-                <span className="text-3xl font-black">{plan.price}</span>
-                <span className="text-white/40 text-sm mb-1">{plan.period}</span>
+                <span className={cn("text-3xl font-black", plan.highlight ? "text-white" : "text-gray-900")}>{plan.price}</span>
+                <span className={cn("text-sm mb-1", plan.highlight ? "text-blue-200" : "text-muted-foreground")}>{plan.period}</span>
               </div>
-              <div className="text-blue-400 font-semibold text-sm mb-3">{plan.calls} tool calls/mo</div>
-              <p className="text-white/50 text-sm mb-6">{plan.desc}</p>
+              <div className={cn("font-semibold text-sm mb-3", plan.highlight ? "text-blue-200" : "text-blue-600")}>{plan.calls} tool calls/mo</div>
+              <p className={cn("text-sm mb-6", plan.highlight ? "text-blue-100" : "text-muted-foreground")}>{plan.desc}</p>
               <ul className="space-y-2 flex-1 mb-6">
                 {plan.features.map((f) => (
-                  <li key={f} className="flex items-center gap-2 text-sm text-white/70">
-                    <CheckCircle2 className="w-4 h-4 text-blue-400 flex-shrink-0" />
+                  <li key={f} className={cn("flex items-center gap-2 text-sm", plan.highlight ? "text-blue-100" : "text-gray-600")}>
+                    <CheckCircle2 className={cn("w-4 h-4 flex-shrink-0", plan.highlight ? "text-blue-200" : "text-blue-500")} />
                     {f}
                   </li>
                 ))}
               </ul>
               <Link href={plan.href}>
                 <Button
-                  className={`w-full ${plan.highlight ? "bg-blue-600 hover:bg-blue-700" : "bg-white/10 hover:bg-white/20 text-white"}`}
+                  className={cn("w-full", plan.highlight
+                    ? "bg-white text-blue-600 hover:bg-blue-50"
+                    : "bg-blue-600 hover:bg-blue-700 text-white"
+                  )}
                 >
                   {plan.cta}
                 </Button>
@@ -110,11 +115,11 @@ export default function PricingPage() {
           ))}
         </div>
 
-        <div className="mt-16 bg-white/5 border border-white/10 rounded-2xl p-8">
-          <h3 className="font-semibold text-lg mb-4">What counts as a tool call?</h3>
-          <div className="grid md:grid-cols-2 gap-4 text-sm text-white/60">
+        <div className="mt-16 bg-gray-50 border border-gray-200 rounded-2xl p-8">
+          <h3 className="font-semibold text-lg mb-4 text-gray-900">What counts as a tool call?</h3>
+          <div className="grid md:grid-cols-2 gap-4 text-sm text-muted-foreground">
             <div>
-              <p className="font-medium text-white/80 mb-2">✅ Counts as a tool call:</p>
+              <p className="font-medium text-gray-700 mb-2">✅ Counts as a tool call:</p>
               <ul className="space-y-1">
                 <li>• Pulling campaign performance data</li>
                 <li>• Pausing or enabling a campaign</li>
@@ -124,7 +129,7 @@ export default function PricingPage() {
               </ul>
             </div>
             <div>
-              <p className="font-medium text-white/80 mb-2">❌ Does NOT count:</p>
+              <p className="font-medium text-gray-700 mb-2">❌ Does NOT count:</p>
               <ul className="space-y-1">
                 <li>• AI reasoning and thinking</li>
                 <li>• Failed requests (due to disconnected accounts)</li>

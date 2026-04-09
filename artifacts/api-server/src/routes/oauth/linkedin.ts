@@ -13,6 +13,10 @@ const REDIRECT_URI = `${BASE_URL}/api/oauth/linkedin/callback`;
 const SCOPES = "r_ads,rw_ads,r_ads_reporting,r_basicprofile,r_emailaddress";
 
 router.get("/connect", requireAuth(), (_req, res) => {
+  if (!LINKEDIN_CLIENT_ID || !LINKEDIN_CLIENT_SECRET) {
+    res.status(400).json({ error: "LinkedIn Ads OAuth credentials are not configured. Add LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET environment variables." });
+    return;
+  }
   const state = crypto.randomUUID();
   const url = new URL("https://www.linkedin.com/oauth/v2/authorization");
   url.searchParams.set("response_type", "code");

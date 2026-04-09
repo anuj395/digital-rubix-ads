@@ -95,11 +95,22 @@ export default function DashboardPage() {
   const usage = data?.usage ?? { used: 0, limit: 15, plan: "free" };
   const usagePercent = Math.min(100, (usage.used / usage.limit) * 100);
 
-  const handleConnect = async (connectPath: string) => {
-    const res = await fetch(connectPath);
-    if (!res.ok) { toast({ title: "Error", description: "Failed to start OAuth flow", variant: "destructive" }); return; }
-    const { url } = await res.json();
-    window.location.href = url;
+  const handleConnect = async (connectPath: string, platformName: string) => {
+    try {
+      const res = await fetch(connectPath);
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        toast({
+          title: `${platformName} not configured`,
+          description: data.error ?? "OAuth credentials are missing. Add them in the Secrets panel to enable this platform.",
+          variant: "destructive",
+        });
+        return;
+      }
+      window.location.href = data.url;
+    } catch {
+      toast({ title: "Connection error", description: "Could not reach the server. Please try again.", variant: "destructive" });
+    }
   };
 
   const copyToClipboard = (text: string, id: string) => {
@@ -204,7 +215,7 @@ export default function DashboardPage() {
                       <Button
                         size="sm"
                         className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
-                        onClick={() => handleConnect(platform.connectPath)}
+                        onClick={() => handleConnect(platform.connectPath, platform.name)}
                       >
                         <Plus className="w-3 h-3 mr-1" />
                         Connect

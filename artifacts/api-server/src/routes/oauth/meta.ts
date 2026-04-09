@@ -13,6 +13,10 @@ const REDIRECT_URI = `${BASE_URL}/api/oauth/meta/callback`;
 const SCOPES = "ads_management,ads_read,business_management,read_insights";
 
 router.get("/connect", requireAuth(), (_req, res) => {
+  if (!META_APP_ID || !META_APP_SECRET) {
+    res.status(400).json({ error: "Meta Ads OAuth credentials are not configured. Add META_APP_ID and META_APP_SECRET environment variables." });
+    return;
+  }
   const state = crypto.randomUUID();
   const url = new URL("https://www.facebook.com/v21.0/dialog/oauth");
   url.searchParams.set("client_id", META_APP_ID);
