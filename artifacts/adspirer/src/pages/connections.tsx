@@ -135,8 +135,8 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
       {!primaryId && customerAccounts.length === 0 && (
         <p className="text-xs text-muted-foreground">
           {account?.metadata?.customerAccounts === undefined
-            ? "Click Refresh to load your Google Ads accounts. Developer Token required."
-            : "No accounts found. Check your Developer Token in Admin → Integrations."}
+            ? "Click Refresh to load your Google Ads accounts."
+            : "No Google Ads accounts found under this Google account."}
         </p>
       )}
 
