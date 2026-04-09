@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/context/auth";
-import { LayoutDashboard, Zap, Settings, LogOut, Menu, X, ChevronRight, BookOpen, Shield, CreditCard, Link2, Users, DollarSign, Globe } from "lucide-react";
+import { LayoutDashboard, Zap, Settings, LogOut, Menu, X, ChevronRight, BookOpen, Shield, CreditCard, Link2, Users, DollarSign, Globe, Bell, Activity, Server, Key } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -73,11 +73,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <div className="mt-4 pt-4 border-t">
               <p className="px-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Administration</p>
               {[
-                { name: "Overview",         href: "/admin",                   icon: Shield,      badge: "Super" },
-                { name: "User Management",  href: "/admin?tab=users",         icon: Users,       badge: null },
-                { name: "Payment Mgmt",     href: "/admin?tab=payments",      icon: DollarSign,  badge: null },
-                { name: "Payment Settings", href: "/admin?tab=payment-settings", icon: CreditCard, badge: null },
-                { name: "Integrations",     href: "/admin?tab=integrations",  icon: Globe,       badge: null },
+                { name: "Overview",         href: "/admin",                        icon: Shield,      badge: "Admin" },
+                { name: "Users",            href: "/admin?tab=users",              icon: Users,       badge: null },
+                { name: "Payments",         href: "/admin?tab=payments",           icon: DollarSign,  badge: null },
+                { name: "Payment Settings", href: "/admin?tab=payment-settings",   icon: CreditCard,  badge: null },
+                { name: "Integrations",     href: "/admin?tab=integrations",       icon: Key,         badge: null },
+                { name: "Alerts",           href: "/admin?tab=alerts",             icon: Bell,        badge: null },
+                { name: "Tool Calls",       href: "/admin?tab=tool-calls",         icon: Activity,    badge: null },
+                { name: "MCP Tools",        href: "/admin?tab=mcp-tools",          icon: Server,      badge: null },
               ].map((item) => {
                 const active = location === item.href || (item.href !== "/admin" && location.startsWith("/admin") && typeof window !== "undefined" && window.location.search === `?tab=${item.href.split("?tab=")[1]}`);
                 return (
