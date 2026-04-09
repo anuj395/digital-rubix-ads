@@ -85,7 +85,7 @@ export default function SetupPage() {
 
   const { data } = useQuery({
     queryKey: ["me"],
-    queryFn: () => fetch("/api/user/me").then((r) => r.json()),
+    queryFn: () => fetch("/api/user/me", { credentials: "include" }).then((r) => r.json()),
   });
 
   const mcpUrl = `${window.location.protocol}//${window.location.host}/mcp/sse`;

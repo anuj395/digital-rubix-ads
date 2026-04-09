@@ -63,12 +63,13 @@ export default function DashboardPage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["me"],
-    queryFn: () => fetch("/api/user/me").then((r) => r.json()),
+    queryFn: () => fetch("/api/user/me", { credentials: "include" }).then((r) => r.json()),
   });
 
   const createKeyMutation = useMutation({
     mutationFn: () => fetch("/api/user/api-keys", {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: newKeyName }),
     }).then((r) => r.json()),
@@ -80,7 +81,7 @@ export default function DashboardPage() {
   });
 
   const deleteKeyMutation = useMutation({
-    mutationFn: (id: number) => fetch(`/api/user/api-keys/${id}`, { method: "DELETE" }),
+    mutationFn: (id: number) => fetch(`/api/user/api-keys/${id}`, { method: "DELETE", credentials: "include" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["me"] });
       toast({ title: "API key deleted" });
@@ -88,7 +89,7 @@ export default function DashboardPage() {
   });
 
   const disconnectMutation = useMutation({
-    mutationFn: (platform: string) => fetch(`/api/oauth/${platform.replace("_ads", "")}/disconnect`, { method: "DELETE" }),
+    mutationFn: (platform: string) => fetch(`/api/oauth/${platform.replace("_ads", "")}/disconnect`, { method: "DELETE", credentials: "include" }),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["me"] }); },
   });
 
@@ -98,7 +99,7 @@ export default function DashboardPage() {
 
   const handleConnect = async (connectPath: string, platformName: string) => {
     try {
-      const res = await fetch(connectPath);
+      const res = await fetch(connectPath, { credentials: "include" });
       const data = await res.json();
       if (!res.ok || data.error) {
         toast({
