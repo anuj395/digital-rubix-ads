@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, CheckCircle2, Link2, RefreshCw, Star, ChevronDown, ChevronUp, Building2 } from "lucide-react";
+import { Plus, CheckCircle2, Link2, RefreshCw, Star, ChevronDown, ChevronUp, Building2, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon } from "@/components/platform-icons";
 
@@ -61,38 +62,102 @@ function formatCustomerId(id: string) {
   return id;
 }
 
-function AccountRow({ acct, primaryId, onSelect, isPending }: { acct: any; primaryId: string | null; onSelect: (id: string) => void; isPending: boolean }) {
-  const isPrimary = acct.id === primaryId;
-  const canSelect = !acct.isManager;
+function ClientAccountRow({ acct, isPrimary, onSelect, isPending }: { acct: any; isPrimary: boolean; onSelect: () => void; isPending: boolean }) {
   return (
     <div
-      key={acct.id}
       className={cn(
         "flex items-center justify-between rounded px-2 py-1.5 text-xs border transition-colors",
-        isPrimary ? "bg-yellow-50 border-yellow-300" :
-        acct.isManager ? "bg-gray-50 border-gray-200 opacity-70" :
-        "bg-background hover:bg-muted/50 border-border cursor-pointer"
+        isPrimary
+          ? "bg-yellow-50 border-yellow-300"
+          : "bg-background hover:bg-blue-50 hover:border-blue-200 border-border cursor-pointer"
       )}
-      onClick={() => canSelect && !isPrimary && onSelect(acct.id)}
+      onClick={() => !isPrimary && onSelect()}
     >
       <div className="flex items-center gap-1.5 min-w-0">
         {isPrimary && <Star className="w-3 h-3 text-yellow-600 fill-yellow-400 shrink-0" />}
-        <span className={cn("font-medium truncate", isPrimary ? "text-yellow-800" : acct.isManager ? "text-gray-500" : "text-foreground")}>
+        <span className={cn("font-medium truncate", isPrimary ? "text-yellow-800" : "text-foreground")}>
           {acct.name}
         </span>
-        {acct.isManager && <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0 text-gray-400">MCC</Badge>}
-        {acct.isTest && <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0 text-muted-foreground">test</Badge>}
+        {acct.isTest && (
+          <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0 text-muted-foreground">test</Badge>
+        )}
       </div>
       <div className="flex items-center gap-2 shrink-0 ml-2">
-        <span className="text-muted-foreground font-mono">{formatCustomerId(acct.id)}</span>
-        {canSelect && !isPrimary && (
-          <Button size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" disabled={isPending}
-            onClick={(e) => { e.stopPropagation(); onSelect(acct.id); }}>
-            Use
-          </Button>
-        )}
-        {isPrimary && <span className="text-[10px] text-yellow-600 font-medium">Active</span>}
+        <span className="text-muted-foreground font-mono text-[10px]">{formatCustomerId(acct.id)}</span>
+        {isPrimary
+          ? <span className="text-[10px] text-yellow-600 font-semibold">Active</span>
+          : (
+            <Button size="sm" variant="ghost" className="h-5 px-2 text-[10px] text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+              disabled={isPending} onClick={(e) => { e.stopPropagation(); onSelect(); }}>
+              Select
+            </Button>
+          )
+        }
       </div>
+    </div>
+  );
+}
+
+function MccGroup({ mcc, primaryId, onSelect, isPending, searchQuery }: {
+  mcc: any; primaryId: string | null; onSelect: (id: string) => void; isPending: boolean; searchQuery: string;
+}) {
+  const children: any[] = mcc.children ?? [];
+  const filteredChildren = searchQuery
+    ? children.filter((c: any) =>
+        c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        c.id.includes(searchQuery.replace(/-/g, ""))
+      )
+    : children;
+
+  const [open, setOpen] = useState(false);
+  const clientCount = children.filter((c: any) => !c.isManager).length;
+  const hasActiveChild = children.some((c: any) => c.id === primaryId);
+
+  // Auto-open if search matches children or if has active child
+  const isOpen = searchQuery ? filteredChildren.length > 0 : open;
+
+  return (
+    <div className="rounded border border-gray-200 overflow-hidden">
+      {/* MCC Header — clickable to expand/collapse */}
+      <button
+        className={cn(
+          "w-full flex items-center gap-2 px-3 py-2 text-xs font-medium transition-colors text-left",
+          hasActiveChild ? "bg-yellow-50" : "bg-gray-50 hover:bg-gray-100"
+        )}
+        onClick={() => !searchQuery && setOpen(!isOpen)}
+      >
+        {searchQuery ? (
+          <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
+        ) : isOpen ? (
+          <ChevronUp className="w-3 h-3 text-gray-400 shrink-0" />
+        ) : (
+          <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
+        )}
+        <Building2 className="w-3 h-3 text-gray-400 shrink-0" />
+        <span className={cn("truncate flex-1", hasActiveChild ? "text-yellow-800" : "text-gray-600")}>{mcc.name}</span>
+        <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0 text-gray-400 border-gray-300">MCC</Badge>
+        <span className="text-[10px] text-gray-400 shrink-0 font-normal">{clientCount} account{clientCount !== 1 ? "s" : ""}</span>
+      </button>
+
+      {/* Children */}
+      {(isOpen || (searchQuery && filteredChildren.length > 0)) && (
+        <div className="divide-y divide-gray-100 border-t border-gray-100">
+          {filteredChildren.length === 0 ? (
+            <p className="px-4 py-2 text-[10px] text-muted-foreground">No matching accounts</p>
+          ) : (
+            filteredChildren.map((child: any) => (
+              <div key={child.id} className="px-1 py-0.5">
+                <ClientAccountRow
+                  acct={child}
+                  isPrimary={child.id === primaryId}
+                  onSelect={() => !child.isManager && onSelect(child.id)}
+                  isPending={isPending}
+                />
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -100,7 +165,8 @@ function AccountRow({ acct, primaryId, onSelect, isPending }: { acct: any; prima
 function GoogleAdsAccountPicker({ account }: { account: any }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [showAccounts, setShowAccounts] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [search, setSearch] = useState("");
 
   const { data: accountsData, isFetching, refetch } = useQuery({
     queryKey: ["google-customer-accounts"],
@@ -123,7 +189,9 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
         body: JSON.stringify({ customerId }),
       }).then((r) => r.json()),
     onSuccess: (_, customerId) => {
-      toast({ title: "Active account set", description: `Claude will now manage account ${formatCustomerId(customerId)}` });
+      const flat = allFlat;
+      const found = flat.find((a: any) => a.id === customerId);
+      toast({ title: "Active account set", description: `Now using "${found?.name ?? formatCustomerId(customerId)}"` });
       queryClient.invalidateQueries({ queryKey: ["me"] });
       queryClient.invalidateQueries({ queryKey: ["google-customer-accounts"] });
       refetch();
@@ -131,7 +199,7 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
   });
 
   const handleFetch = async () => {
-    setShowAccounts(true);
+    setPanelOpen(true);
     try { await refetch(); } catch (e: any) {
       toast({ title: "Could not fetch accounts", description: e.message, variant: "destructive" });
     }
@@ -140,21 +208,29 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
   const primaryId = accountsData?.primaryCustomerId ?? account?.googleCustomerId;
   const topAccounts: any[] = accountsData?.accounts ?? (account?.metadata?.customerAccounts ?? []);
 
-  // Find active account name across top-level and children
-  const findAccountName = (id: string | null): string | null => {
-    if (!id) return null;
-    for (const a of topAccounts) {
-      if (a.id === id) return a.name;
-      for (const c of (a.children ?? [])) {
-        if (c.id === id) return c.name;
-      }
-    }
-    return null;
-  };
-  const activeName = findAccountName(primaryId);
+  // Flatten all accounts for name lookup
+  const allFlat: any[] = useMemo(() => topAccounts.flatMap(a =>
+    a.isManager ? [a, ...(a.children ?? [])] : [a]
+  ), [topAccounts]);
 
-  // Count all selectable sub-accounts
-  const totalSelectable = topAccounts.reduce((n, a) => n + (a.isManager ? (a.children ?? []).filter((c: any) => !c.isManager).length : (a.isManager ? 0 : 1)), 0);
+  const activeName = useMemo(() => {
+    if (!primaryId) return null;
+    return allFlat.find(a => a.id === primaryId)?.name ?? null;
+  }, [primaryId, allFlat]);
+
+  // Split top-level accounts into MCC groups and standalone client accounts
+  const mccGroups = topAccounts.filter(a => a.isManager);
+  const standaloneClients = topAccounts.filter(a => !a.isManager);
+
+  // Filter standalone clients by search
+  const filteredStandalone = search
+    ? standaloneClients.filter(a =>
+        a.name.toLowerCase().includes(search.toLowerCase()) ||
+        a.id.includes(search.replace(/-/g, ""))
+      )
+    : standaloneClients;
+
+  const totalAccounts = allFlat.filter(a => !a.isManager).length;
 
   return (
     <div className="border-t pt-3 mt-1 space-y-2">
@@ -169,58 +245,96 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
         </Button>
       </div>
 
+      {/* Active account pill */}
       {primaryId && (
         <div className="flex items-center gap-1.5 text-xs bg-yellow-50 border border-yellow-200 rounded px-2 py-1.5">
           <Star className="w-3 h-3 text-yellow-600 fill-yellow-400 shrink-0" />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <span className="font-medium text-yellow-800">{activeName ?? formatCustomerId(primaryId)}</span>
-            <span className="text-yellow-600 ml-1.5 font-mono">{formatCustomerId(primaryId)}</span>
+            <span className="text-yellow-600 ml-1.5 font-mono text-[10px]">{formatCustomerId(primaryId)}</span>
           </div>
-          <span className="text-yellow-600 ml-auto text-[10px]">active for Claude</span>
+          <span className="text-yellow-600 text-[10px] shrink-0">active for Claude</span>
         </div>
       )}
 
+      {/* Empty state */}
       {!primaryId && topAccounts.length === 0 && (
         <p className="text-xs text-muted-foreground">
           {account?.metadata?.customerAccounts === undefined
             ? "Click Refresh to load your Google Ads accounts."
-            : "No Google Ads accounts found under this Google account."}
+            : "No Google Ads accounts found."}
         </p>
       )}
 
+      {/* Account list panel */}
       {topAccounts.length > 0 && (
         <div>
-          <button className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground w-full mb-1"
-            onClick={() => setShowAccounts(!showAccounts)}>
-            {showAccounts ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            {showAccounts ? "Hide" : "Show"} accounts
-            {!primaryId && <span className="ml-1 text-blue-600 font-medium">— select a client account below</span>}
+          <button
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground w-full mb-2"
+            onClick={() => setPanelOpen(!panelOpen)}
+          >
+            {panelOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            <span>{panelOpen ? "Hide" : "Show"} all accounts</span>
+            <span className="ml-1 text-[10px] text-muted-foreground">({totalAccounts} client account{totalAccounts !== 1 ? "s" : ""})</span>
+            {!primaryId && <span className="ml-auto text-[10px] text-blue-600 font-medium">Select one to use with Claude →</span>}
           </button>
 
-          {showAccounts && (
-            <div className="mt-1 space-y-2 max-h-64 overflow-y-auto pr-1">
-              {topAccounts.map((acct: any) => (
-                <div key={acct.id}>
-                  {/* MCC header row */}
-                  <AccountRow acct={acct} primaryId={primaryId} onSelect={(id) => selectMutation.mutate(id)} isPending={selectMutation.isPending} />
+          {panelOpen && (
+            <div className="space-y-2">
+              {/* Search */}
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground pointer-events-none" />
+                <Input
+                  className="h-7 pl-6 pr-6 text-xs"
+                  placeholder="Search by name or account ID…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {search && (
+                  <button className="absolute right-2 top-1/2 -translate-y-1/2" onClick={() => setSearch("")}>
+                    <X className="w-3 h-3 text-muted-foreground hover:text-foreground" />
+                  </button>
+                )}
+              </div>
 
-                  {/* Sub-accounts under MCC */}
-                  {acct.isManager && (acct.children ?? []).length > 0 && (
-                    <div className="ml-3 mt-1 space-y-1 border-l-2 border-gray-100 pl-2">
-                      {(acct.children ?? []).map((child: any) => (
-                        <AccountRow key={child.id} acct={child} primaryId={primaryId} onSelect={(id) => selectMutation.mutate(id)} isPending={selectMutation.isPending} />
-                      ))}
-                    </div>
-                  )}
+              {/* MCC groups */}
+              <div className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
+                {mccGroups.map((mcc: any) => (
+                  <MccGroup
+                    key={mcc.id}
+                    mcc={mcc}
+                    primaryId={primaryId}
+                    onSelect={(id) => selectMutation.mutate(id)}
+                    isPending={selectMutation.isPending}
+                    searchQuery={search}
+                  />
+                ))}
 
-                  {acct.isManager && (acct.children ?? []).length === 0 && (
-                    <p className="ml-3 mt-1 text-[10px] text-muted-foreground pl-2 border-l-2 border-gray-100">No client accounts found under this MCC</p>
-                  )}
-                </div>
-              ))}
+                {/* Standalone client accounts (not under any MCC) */}
+                {filteredStandalone.length > 0 && (
+                  <div className="space-y-1">
+                    {mccGroups.length > 0 && (
+                      <p className="text-[10px] text-muted-foreground px-1 pt-1">Standalone accounts</p>
+                    )}
+                    {filteredStandalone.map((acct: any) => (
+                      <ClientAccountRow
+                        key={acct.id}
+                        acct={acct}
+                        isPrimary={acct.id === primaryId}
+                        onSelect={() => selectMutation.mutate(acct.id)}
+                        isPending={selectMutation.isPending}
+                      />
+                    ))}
+                  </div>
+                )}
 
-              <p className="text-[10px] text-muted-foreground pt-1">
-                MCC accounts cannot be selected directly. Choose a client account (sub-account) to use with Claude. You can also ask Claude to "switch to [account name]".
+                {mccGroups.length === 0 && filteredStandalone.length === 0 && search && (
+                  <p className="text-xs text-muted-foreground text-center py-3">No accounts match "{search}"</p>
+                )}
+              </div>
+
+              <p className="text-[10px] text-muted-foreground pt-0.5">
+                MCC accounts are manager accounts — select a client account underneath. You can also tell Claude to "switch to [account name]".
               </p>
             </div>
           )}

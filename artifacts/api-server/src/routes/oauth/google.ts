@@ -107,7 +107,7 @@ async function fetchAccessibleCustomers(accessToken: string, developerToken: str
     if (isManager) {
       // Fetch sub-accounts (non-manager clients) from this MCC
       const clientRows = await gaqlSearch(id, accessToken, developerToken,
-        "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.manager, customer_client.test_account, customer_client.level FROM customer_client WHERE customer_client.level > 0 AND customer_client.hidden = false ORDER BY customer_client.level ASC LIMIT 50",
+        "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.manager, customer_client.test_account, customer_client.level FROM customer_client WHERE customer_client.level > 0 AND customer_client.hidden = false ORDER BY customer_client.level ASC, customer_client.descriptive_name ASC LIMIT 200",
         id
       );
       const children = clientRows.map((r: any) => ({
