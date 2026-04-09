@@ -1166,8 +1166,30 @@ const TAB_ICONS: Record<string, any> = {
   "Payment Settings": Settings, "Integrations": Key, "Alerts": Bell, "Tool Calls": Activity, "MCP Tools": Server,
 };
 
+const TAB_FROM_URL: Record<string, Tab> = {
+  overview: "Overview", users: "Users", payments: "Payments",
+  "payment-settings": "Payment Settings", integrations: "Integrations",
+  alerts: "Alerts", "tool-calls": "Tool Calls", "mcp-tools": "MCP Tools",
+};
+const TAB_TO_URL: Record<string, string> = {
+  Overview: "overview", Users: "users", Payments: "payments",
+  "Payment Settings": "payment-settings", Integrations: "integrations",
+  Alerts: "alerts", "Tool Calls": "tool-calls", "MCP Tools": "mcp-tools",
+};
+
 export default function AdminPage() {
-  const [activeTab, setActiveTab] = useState<Tab>("Overview");
+  const getInitialTab = (): Tab => {
+    const params = new URLSearchParams(window.location.search);
+    return TAB_FROM_URL[params.get("tab") ?? ""] ?? "Overview";
+  };
+  const [activeTab, setActiveTab] = useState<Tab>(getInitialTab);
+
+  const switchTab = (tab: Tab) => {
+    setActiveTab(tab);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", TAB_TO_URL[tab]);
+    window.history.replaceState({}, "", url.toString());
+  };
 
   const { data: checkData, isLoading: checkLoading } = useQuery({
     queryKey: ["admin", "check"],
@@ -1204,7 +1226,7 @@ export default function AdminPage() {
           return (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => switchTab(tab)}
               className={cn(
                 "px-3 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5",
                 activeTab === tab
