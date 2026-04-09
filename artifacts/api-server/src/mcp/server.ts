@@ -124,10 +124,21 @@ export function createMcpServerForSession(auth: AuthContext) {
   return server;
 }
 
+function getPublicBase() {
+  return (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
+}
+
 export async function handleMcpSse(req: Request, res: Response) {
   const auth = await authenticateMcpRequest(req);
   if (!auth) {
-    res.status(401).json({ error: "Invalid or missing API key. Pass 'Authorization: Bearer YOUR_API_KEY' header." });
+    const base = getPublicBase();
+    res
+      .status(401)
+      .setHeader(
+        "WWW-Authenticate",
+        `Bearer realm="${base}", resource_metadata="${base}/.well-known/oauth-protected-resource"`
+      )
+      .json({ error: "Unauthorized. Connect via OAuth at " + base + "/authorize or use a Bearer API key." });
     return;
   }
 

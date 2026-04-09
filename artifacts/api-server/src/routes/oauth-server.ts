@@ -28,7 +28,7 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000);
 
-// ── Discovery endpoint ──────────────────────────────────────────────────────
+// ── OAuth Authorization Server Metadata (RFC 8414) ─────────────────────────
 router.get("/.well-known/oauth-authorization-server", (_req, res) => {
   const base = getBase();
   res.json({
@@ -39,6 +39,19 @@ router.get("/.well-known/oauth-authorization-server", (_req, res) => {
     grant_types_supported: ["authorization_code"],
     code_challenge_methods_supported: ["S256", "plain"],
     token_endpoint_auth_methods_supported: ["none"],
+    scopes_supported: ["mcp"],
+  });
+});
+
+// ── OAuth Protected Resource Metadata (RFC 9728) ────────────────────────────
+// Required by MCP auth spec so clients discover the authorization server
+router.get("/.well-known/oauth-protected-resource", (_req, res) => {
+  const base = getBase();
+  res.json({
+    resource: base,
+    authorization_servers: [base],
+    bearer_methods_supported: ["header"],
+    resource_documentation: `${base}/setup`,
   });
 });
 
