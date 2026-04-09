@@ -65,6 +65,11 @@ export default function SignInPage() {
     return params.get("redirect") ?? null;
   };
 
+  const isOAuthFlow = (() => {
+    const redirect = getRedirectTarget() ?? "";
+    return redirect.includes("/authorize") && redirect.includes("response_type=code");
+  })();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -98,6 +103,16 @@ export default function SignInPage() {
             </div>
           </Link>
         </div>
+
+        {isOAuthFlow && (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-4 text-sm text-blue-800 flex items-start gap-2">
+            <span className="text-lg leading-none mt-0.5">🤖</span>
+            <div>
+              <p className="font-semibold">Connecting Claude to Digital Rubix</p>
+              <p className="text-blue-600 text-xs mt-0.5">Sign in to authorise Claude to manage your ad campaigns. You'll be redirected back automatically.</p>
+            </div>
+          </div>
+        )}
 
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-8">
           <h1 className="text-2xl font-bold text-gray-900 mb-1">Sign in</h1>
