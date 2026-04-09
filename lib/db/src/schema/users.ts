@@ -1,0 +1,18 @@
+import { pgTable, varchar, integer, timestamp, pgEnum } from "drizzle-orm/pg-core";
+
+export const planEnum = pgEnum("plan", ["free", "plus", "pro", "max"]);
+
+export const users = pgTable("users", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  clerkId: varchar("clerk_id", { length: 255 }).notNull().unique(),
+  email: varchar("email", { length: 255 }).notNull(),
+  name: varchar("name", { length: 255 }),
+  plan: planEnum("plan").default("free").notNull(),
+  toolCallsUsed: integer("tool_calls_used").default(0).notNull(),
+  toolCallsResetAt: timestamp("tool_calls_reset_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;

@@ -1,281 +1,324 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { formatCurrency, formatPercent, formatNumber } from "@/lib/formatters";
-import { MetricCard } from "@/components/metric-card";
-import { StatusBadge } from "@/components/status-badge";
-import { 
-  useListAccounts, getListAccountsQueryKey,
-  useGetDashboardSummary, getGetDashboardSummaryQueryKey,
-  useGetSpendTrend, getGetSpendTrendQueryKey,
-  useGetTopCampaigns, getGetTopCampaignsQueryKey,
-  useGetCampaignTypeBreakdown, getGetCampaignTypeBreakdownQueryKey
-} from "@workspace/api-client-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend
-} from "recharts";
-import { ArrowRight, DollarSign, Target, ShoppingCart, Eye, MousePointerClick, Activity } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Zap, Plus, Copy, Trash2, Check, AlertCircle, ExternalLink, ArrowRight,
+  ChevronRight, RefreshCw
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const PLATFORMS = [
+  {
+    id: "google_ads",
+    name: "Google Ads",
+    icon: "🟡",
+    color: "bg-yellow-500/10 border-yellow-500/20",
+    badgeColor: "bg-yellow-500/20 text-yellow-400",
+    connectPath: "/api/oauth/google/connect",
+    tools: ["list campaigns", "pause/enable", "update budget", "get keywords", "performance reports"],
+  },
+  {
+    id: "meta_ads",
+    name: "Meta Ads",
+    icon: "🔵",
+    color: "bg-blue-500/10 border-blue-500/20",
+    badgeColor: "bg-blue-500/20 text-blue-400",
+    connectPath: "/api/oauth/meta/connect",
+    tools: ["list campaigns", "pause/enable", "create campaigns", "ad set management", "insights"],
+  },
+  {
+    id: "linkedin_ads",
+    name: "LinkedIn Ads",
+    icon: "🔷",
+    color: "bg-sky-500/10 border-sky-500/20",
+    badgeColor: "bg-sky-500/20 text-sky-400",
+    connectPath: "/api/oauth/linkedin/connect",
+    tools: ["list campaigns", "pause/update", "analytics", "budget management"],
+  },
+  {
+    id: "tiktok_ads",
+    name: "TikTok Ads",
+    icon: "⬛",
+    color: "bg-pink-500/10 border-pink-500/20",
+    badgeColor: "bg-pink-500/20 text-pink-400",
+    connectPath: "/api/oauth/tiktok/connect",
+    tools: ["list campaigns", "pause/enable", "reports", "ad group management"],
+  },
+];
+
+const PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
 
 export default function DashboardPage() {
-  const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [newKeyName, setNewKeyName] = useState("Default Key");
+  const [createdKey, setCreatedKey] = useState<string | null>(null);
 
-  const { data: accounts } = useListAccounts({ 
-    query: { queryKey: getListAccountsQueryKey() } 
+  const { data, isLoading } = useQuery({
+    queryKey: ["me"],
+    queryFn: () => fetch("/api/user/me").then((r) => r.json()),
   });
 
-  const accountIdParam = selectedAccountId === "all" ? undefined : Number(selectedAccountId);
+  const createKeyMutation = useMutation({
+    mutationFn: () => fetch("/api/user/api-keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newKeyName }),
+    }).then((r) => r.json()),
+    onSuccess: (result) => {
+      setCreatedKey(result.key);
+      queryClient.invalidateQueries({ queryKey: ["me"] });
+      toast({ title: "API key created", description: "Copy it now — it won't be shown again." });
+    },
+  });
 
-  const { data: summary, isLoading: isLoadingSummary } = useGetDashboardSummary(
-    { accountId: accountIdParam },
-    { query: { queryKey: getGetDashboardSummaryQueryKey({ accountId: accountIdParam }) } }
-  );
+  const deleteKeyMutation = useMutation({
+    mutationFn: (id: number) => fetch(`/api/user/api-keys/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["me"] });
+      toast({ title: "API key deleted" });
+    },
+  });
 
-  const { data: spendTrend, isLoading: isLoadingTrend } = useGetSpendTrend(
-    { accountId: accountIdParam, days: 30 },
-    { query: { queryKey: getGetSpendTrendQueryKey({ accountId: accountIdParam, days: 30 }) } }
-  );
+  const disconnectMutation = useMutation({
+    mutationFn: (platform: string) => fetch(`/api/oauth/${platform.replace("_ads", "")}/disconnect`, { method: "DELETE" }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["me"] }); },
+  });
 
-  const { data: topCampaigns, isLoading: isLoadingTop } = useGetTopCampaigns(
-    { accountId: accountIdParam, limit: 5 },
-    { query: { queryKey: getGetTopCampaignsQueryKey({ accountId: accountIdParam, limit: 5 }) } }
-  );
+  const connectedPlatformIds = new Set(data?.connectedAccounts?.map((a: any) => a.platform) ?? []);
+  const usage = data?.usage ?? { used: 0, limit: 15, plan: "free" };
+  const usagePercent = Math.min(100, (usage.used / usage.limit) * 100);
 
-  const { data: typeBreakdown, isLoading: isLoadingBreakdown } = useGetCampaignTypeBreakdown(
-    { accountId: accountIdParam },
-    { query: { queryKey: getGetCampaignTypeBreakdownQueryKey({ accountId: accountIdParam }) } }
-  );
+  const handleConnect = async (connectPath: string) => {
+    const res = await fetch(connectPath);
+    if (!res.ok) { toast({ title: "Error", description: "Failed to start OAuth flow", variant: "destructive" }); return; }
+    const { url } = await res.json();
+    window.location.href = url;
+  };
 
-  const pieColors = ["hsl(var(--chart-1))", "hsl(var(--chart-2))", "hsl(var(--chart-3))"];
+  const copyToClipboard = (text: string, id: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(id);
+    setTimeout(() => setCopiedKey(null), 2000);
+  };
+
+  const mcpUrl = `${window.location.protocol}//${window.location.host}/mcp/sse`;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div className="max-w-5xl mx-auto space-y-8">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Command center for your Amazon Ads performance.</p>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="text-muted-foreground mt-1">Connect your ad platforms and get your AI agent ready.</p>
         </div>
-        
-        <div className="w-full sm:w-64">
-          <Select value={selectedAccountId} onValueChange={setSelectedAccountId}>
-            <SelectTrigger data-testid="select-account">
-              <SelectValue placeholder="All Accounts" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Accounts</SelectItem>
-              {accounts?.map((acc) => (
-                <SelectItem key={acc.id} value={acc.id.toString()}>{acc.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <Link href="/setup">
+          <Button className="bg-blue-600 hover:bg-blue-700 text-white">
+            <Zap className="w-4 h-4 mr-2" />
+            Setup AI Client
+          </Button>
+        </Link>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        {isLoadingSummary ? (
-          Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-[120px] w-full rounded-xl" />
-          ))
-        ) : (
-          <>
-            <MetricCard 
-              title="Spend" 
-              value={formatCurrency(summary?.totalSpend || 0)} 
-              change={summary?.spendChange}
-              icon={<DollarSign className="w-4 h-4" />}
-            />
-            <MetricCard 
-              title="Revenue" 
-              value={formatCurrency(summary?.totalRevenue || 0)} 
-              change={summary?.revenueChange}
-              icon={<Activity className="w-4 h-4" />}
-            />
-            <MetricCard 
-              title="ACOS" 
-              value={formatPercent(summary?.avgAcos || 0)} 
-              change={summary?.acosChange ? -summary.acosChange : undefined} // lower is better
-              icon={<Target className="w-4 h-4" />}
-            />
-            <MetricCard 
-              title="ROAS" 
-              value={`${(summary?.avgRoas || 0).toFixed(2)}x`} 
-              change={summary?.roasChange}
-            />
-            <MetricCard 
-              title="Orders" 
-              value={formatNumber(summary?.totalOrders || 0)} 
-              icon={<ShoppingCart className="w-4 h-4" />}
-            />
-            <MetricCard 
-              title="Impressions" 
-              value={formatNumber(summary?.totalImpressions || 0)} 
-              icon={<Eye className="w-4 h-4" />}
-            />
-          </>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Trend Chart */}
-        <Card className="col-span-1 lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base">Spend vs Revenue (30 Days)</CardTitle>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card className="md:col-span-2">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base">Tool call usage</CardTitle>
+              <Badge variant="outline" className="capitalize">{usage.plan} plan</Badge>
+            </div>
           </CardHeader>
           <CardContent>
-            {isLoadingTrend ? (
-              <Skeleton className="w-full h-[300px]" />
-            ) : (
-              <div className="h-[300px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={spendTrend || []} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                    <XAxis 
-                      dataKey="date" 
-                      stroke="hsl(var(--muted-foreground))" 
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(val) => new Date(val).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                    />
-                    <YAxis 
-                      yAxisId="left"
-                      stroke="hsl(var(--muted-foreground))" 
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(val) => `$${val}`}
-                    />
-                    <YAxis 
-                      yAxisId="right"
-                      orientation="right"
-                      stroke="hsl(var(--muted-foreground))" 
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(val) => `$${val}`}
-                    />
-                    <Tooltip 
-                      contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}
-                      formatter={(value: number) => formatCurrency(value)}
-                      labelFormatter={(label) => new Date(label as string).toLocaleDateString()}
-                    />
-                    <Legend />
-                    <Line yAxisId="left" type="monotone" dataKey="spend" name="Spend" stroke="hsl(var(--chart-2))" strokeWidth={2} dot={false} activeDot={{ r: 6 }} />
-                    <Line yAxisId="right" type="monotone" dataKey="revenue" name="Revenue" stroke="hsl(var(--chart-1))" strokeWidth={2} dot={false} activeDot={{ r: 6 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+            <div className="flex items-end justify-between mb-2">
+              <span className="text-3xl font-bold">{usage.used}</span>
+              <span className="text-muted-foreground text-sm">of {usage.limit} this month</span>
+            </div>
+            <Progress value={usagePercent} className={cn("h-2", usagePercent > 80 ? "[&>div]:bg-amber-500" : "")} />
+            {usagePercent > 80 && (
+              <p className="text-amber-500 text-xs mt-2 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3" /> Running low —{" "}
+                <Link href="/pricing" className="underline">upgrade now</Link>
+              </p>
             )}
           </CardContent>
         </Card>
-
-        {/* Type Breakdown */}
-        <Card className="col-span-1">
-          <CardHeader>
-            <CardTitle className="text-base">Spend by Campaign Type</CardTitle>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Connected platforms</CardTitle>
           </CardHeader>
           <CardContent>
-            {isLoadingBreakdown ? (
-              <Skeleton className="w-full h-[300px]" />
-            ) : (
-              <div className="h-[300px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={typeBreakdown || []}
-                      cx="50%"
-                      cy="45%"
-                      innerRadius={60}
-                      outerRadius={80}
-                      paddingAngle={5}
-                      dataKey="spend"
-                      nameKey="campaignType"
-                      stroke="none"
-                    >
-                      {typeBreakdown?.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={pieColors[index % pieColors.length]} />
+            <span className="text-3xl font-bold">{connectedPlatformIds.size}</span>
+            <span className="text-muted-foreground text-sm"> / 4</span>
+            <div className="flex gap-1.5 mt-3 flex-wrap">
+              {PLATFORMS.map((p) => (
+                <span
+                  key={p.id}
+                  className={cn("text-lg", connectedPlatformIds.has(p.id) ? "" : "opacity-20 grayscale")}
+                  title={p.name}
+                >
+                  {p.icon}
+                </span>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div>
+        <h2 className="text-lg font-semibold mb-4">Ad Platforms</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {PLATFORMS.map((platform) => {
+            const isConnected = connectedPlatformIds.has(platform.id);
+            const account = data?.connectedAccounts?.find((a: any) => a.platform === platform.id);
+            return (
+              <Card key={platform.id} className={cn("border transition-colors", isConnected ? platform.color : "")}>
+                <CardContent className="pt-4 pb-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <span className="text-2xl">{platform.icon}</span>
+                      <div>
+                        <p className="font-semibold text-sm">{platform.name}</p>
+                        {isConnected ? (
+                          <p className="text-xs text-muted-foreground">{account?.accountName ?? "Connected"}</p>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">Not connected</p>
+                        )}
+                      </div>
+                    </div>
+                    {isConnected ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive hover:text-destructive hover:bg-destructive/10 text-xs"
+                        onClick={() => disconnectMutation.mutate(platform.id)}
+                        disabled={disconnectMutation.isPending}
+                      >
+                        Disconnect
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
+                        onClick={() => handleConnect(platform.connectPath)}
+                      >
+                        <Plus className="w-3 h-3 mr-1" />
+                        Connect
+                      </Button>
+                    )}
+                  </div>
+                  {isConnected && (
+                    <div className="mt-3 flex flex-wrap gap-1">
+                      {platform.tools.map((t) => (
+                        <span key={t} className="text-xs bg-background/50 border rounded px-2 py-0.5 text-muted-foreground">{t}</span>
                       ))}
-                    </Pie>
-                    <Tooltip 
-                      formatter={(value: number) => formatCurrency(value)}
-                      contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}
-                    />
-                    <Legend verticalAlign="bottom" height={36} />
-                  </PieChart>
-                </ResponsiveContainer>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-lg font-semibold mb-4">API Keys</h2>
+        <Card>
+          <CardContent className="pt-4 space-y-4">
+            {createdKey && (
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4">
+                <p className="text-sm font-medium text-amber-500 mb-2 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4" />
+                  Copy your new API key — it won't be shown again
+                </p>
+                <div className="flex items-center gap-2 bg-background rounded-md border px-3 py-2 font-mono text-sm">
+                  <span className="flex-1 truncate">{createdKey}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 w-7 p-0"
+                    onClick={() => copyToClipboard(createdKey, "new")}
+                  >
+                    {copiedKey === "new" ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+                  </Button>
+                </div>
               </div>
             )}
+
+            {(data?.apiKeys ?? []).map((key: any) => (
+              <div key={key.id} className="flex items-center justify-between py-2 border-b last:border-0">
+                <div>
+                  <p className="text-sm font-medium">{key.name}</p>
+                  <p className="text-xs text-muted-foreground font-mono">{key.keyPrefix}••••••••••••••••</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    {key.lastUsedAt ? `Used ${new Date(key.lastUsedAt).toLocaleDateString()}` : "Never used"}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+                    onClick={() => deleteKeyMutation.mutate(key.id)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+
+            {(data?.apiKeys?.length ?? 0) === 0 && !createdKey && (
+              <p className="text-sm text-muted-foreground text-center py-2">No API keys yet. Create one below.</p>
+            )}
+
+            <div className="pt-2">
+              <Button
+                onClick={() => createKeyMutation.mutate()}
+                disabled={createKeyMutation.isPending}
+                size="sm"
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                {createKeyMutation.isPending ? "Creating..." : "Create new API key"}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Top Campaigns Table */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-base">Top 5 Campaigns by Revenue</CardTitle>
-          <Link href="/campaigns">
-            <Button variant="ghost" size="sm" className="text-xs">
-              View All <ArrowRight className="ml-1 w-3 h-3" />
-            </Button>
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {isLoadingTop ? (
-            <div className="space-y-4">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full" />
-              ))}
+      <div>
+        <h2 className="text-lg font-semibold mb-4">MCP Server URL</h2>
+        <Card>
+          <CardContent className="pt-4">
+            <p className="text-sm text-muted-foreground mb-3">
+              Use this URL when configuring your AI client (Claude, ChatGPT, Cursor, etc.):
+            </p>
+            <div className="flex items-center gap-2 bg-muted rounded-md border px-3 py-2 font-mono text-sm">
+              <span className="flex-1 truncate text-primary">{mcpUrl}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 w-7 p-0"
+                onClick={() => copyToClipboard(mcpUrl, "mcp")}
+              >
+                {copiedKey === "mcp" ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
+              </Button>
             </div>
-          ) : (
-            <div className="rounded-md border border-border overflow-hidden">
-              <Table>
-                <TableHeader className="bg-secondary/50">
-                  <TableRow>
-                    <TableHead>Campaign</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Spend</TableHead>
-                    <TableHead className="text-right">Revenue</TableHead>
-                    <TableHead className="text-right">ACOS</TableHead>
-                    <TableHead className="text-right">ROAS</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {topCampaigns?.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-6 text-muted-foreground">
-                        No campaigns found
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    topCampaigns?.map((campaign) => (
-                      <TableRow key={campaign.id}>
-                        <TableCell className="font-medium">
-                          <Link href={`/campaigns/${campaign.id}`} className="hover:underline text-primary">
-                            {campaign.name}
-                          </Link>
-                          <div className="text-xs text-muted-foreground mt-0.5">{campaign.campaignType}</div>
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={campaign.status} />
-                        </TableCell>
-                        <TableCell className="text-right font-mono text-sm">{formatCurrency(campaign.spend)}</TableCell>
-                        <TableCell className="text-right font-mono text-sm text-emerald-500">{formatCurrency(campaign.revenue)}</TableCell>
-                        <TableCell className="text-right font-mono text-sm">{formatPercent(campaign.acos)}</TableCell>
-                        <TableCell className="text-right font-mono text-sm">{campaign.roas.toFixed(2)}x</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+            <div className="mt-4">
+              <Link href="/setup">
+                <Button variant="outline" size="sm" className="gap-2">
+                  View AI client setup guides
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </Link>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

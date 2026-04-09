@@ -1,22 +1,18 @@
-import { Router, type IRouter } from "express";
-import healthRouter from "./health";
-import accountsRouter from "./accounts";
-import campaignsRouter from "./campaigns";
-import adGroupsRouter from "./adGroups";
-import keywordsRouter from "./keywords";
-import reportsRouter from "./reports";
-import dashboardRouter from "./dashboard";
-import budgetsRouter from "./budgets";
+import { Router } from "express";
+import healthRouter from "./health.js";
+import userRouter from "./user.js";
+import googleOAuthRouter from "./oauth/google.js";
+import metaOAuthRouter from "./oauth/meta.js";
+import linkedinOAuthRouter from "./oauth/linkedin.js";
+import tiktokOAuthRouter from "./oauth/tiktok.js";
 
-const router: IRouter = Router();
+const router = Router();
 
 router.use(healthRouter);
-router.use(accountsRouter);
-router.use(campaignsRouter);
-router.use(adGroupsRouter);
-router.use(keywordsRouter);
-router.use(reportsRouter);
-router.use(dashboardRouter);
-router.use(budgetsRouter);
+router.use("/user", userRouter);
+router.use("/oauth/google", googleOAuthRouter);
+router.use("/oauth/meta", metaOAuthRouter);
+router.use("/oauth/linkedin", linkedinOAuthRouter);
+router.use("/oauth/tiktok", tiktokOAuthRouter);
 
 export default router;
