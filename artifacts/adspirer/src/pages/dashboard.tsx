@@ -11,41 +11,42 @@ import {
   ChevronRight, RefreshCw
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon } from "@/components/platform-icons";
 
 const PLATFORMS = [
   {
     id: "google_ads",
     name: "Google Ads",
-    icon: "🟡",
+    Icon: GoogleAdsIcon,
     color: "bg-yellow-500/10 border-yellow-500/20",
-    badgeColor: "bg-yellow-500/20 text-yellow-400",
+    badgeColor: "bg-yellow-500/20 text-yellow-600",
     connectPath: "/api/oauth/google/connect",
     tools: ["list campaigns", "pause/enable", "update budget", "get keywords", "performance reports"],
   },
   {
     id: "meta_ads",
     name: "Meta Ads",
-    icon: "🔵",
+    Icon: MetaAdsIcon,
     color: "bg-blue-500/10 border-blue-500/20",
-    badgeColor: "bg-blue-500/20 text-blue-400",
+    badgeColor: "bg-blue-500/20 text-blue-600",
     connectPath: "/api/oauth/meta/connect",
     tools: ["list campaigns", "pause/enable", "create campaigns", "ad set management", "insights"],
   },
   {
     id: "linkedin_ads",
     name: "LinkedIn Ads",
-    icon: "🔷",
+    Icon: LinkedInAdsIcon,
     color: "bg-sky-500/10 border-sky-500/20",
-    badgeColor: "bg-sky-500/20 text-sky-400",
+    badgeColor: "bg-sky-500/20 text-sky-600",
     connectPath: "/api/oauth/linkedin/connect",
     tools: ["list campaigns", "pause/update", "analytics", "budget management"],
   },
   {
     id: "tiktok_ads",
     name: "TikTok Ads",
-    icon: "⬛",
+    Icon: TikTokAdsIcon,
     color: "bg-pink-500/10 border-pink-500/20",
-    badgeColor: "bg-pink-500/20 text-pink-400",
+    badgeColor: "bg-pink-500/20 text-pink-600",
     connectPath: "/api/oauth/tiktok/connect",
     tools: ["list campaigns", "pause/enable", "reports", "ad group management"],
   },
@@ -167,13 +168,10 @@ export default function DashboardPage() {
             <span className="text-muted-foreground text-sm"> / 4</span>
             <div className="flex gap-1.5 mt-3 flex-wrap">
               {PLATFORMS.map((p) => (
-                <span
+                <p.Icon
                   key={p.id}
-                  className={cn("text-lg", connectedPlatformIds.has(p.id) ? "" : "opacity-20 grayscale")}
-                  title={p.name}
-                >
-                  {p.icon}
-                </span>
+                  className={cn("w-6 h-6", connectedPlatformIds.has(p.id) ? "" : "opacity-20 grayscale")}
+                />
               ))}
             </div>
           </CardContent>
@@ -191,7 +189,7 @@ export default function DashboardPage() {
                 <CardContent className="pt-4 pb-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <span className="text-2xl">{platform.icon}</span>
+                      <platform.Icon className="w-8 h-8 shrink-0" />
                       <div>
                         <p className="font-semibold text-sm">{platform.name}</p>
                         {isConnected ? (

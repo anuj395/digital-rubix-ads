@@ -5,6 +5,22 @@ import { ArrowRight, BookOpen, Search } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
 import { PublicNav, PublicFooter } from "@/components/public-layout";
+import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon, ClaudeIcon, ChatGPTIcon, CursorIcon, GeminiIcon } from "@/components/platform-icons";
+
+const PLATFORM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  "google-ads": GoogleAdsIcon,
+  "meta-ads": MetaAdsIcon,
+  "linkedin-ads": LinkedInAdsIcon,
+  "tiktok-ads": TikTokAdsIcon,
+};
+
+const AI_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  "claude": ClaudeIcon,
+  "claude-code": CursorIcon,
+  "chatgpt": ChatGPTIcon,
+  "cursor": CursorIcon,
+  "gemini": GeminiIcon,
+};
 
 const SLUG_MAP: Record<string, { section: string; platform?: string; ai?: string }> = {
   "google-ads":   { section: "ad-platforms", platform: "google-ads" },
@@ -274,27 +290,33 @@ export default function DocsPage() {
             ))}
             <div className="pt-3 border-t mt-3">
               <p className="px-3 text-xs text-gray-400 uppercase tracking-wider mb-2">Ad Platforms</p>
-              {PLATFORM_DOCS.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => { setActiveSection("ad-platforms"); setActivePlatform(p.id); document.getElementById("ad-platforms")?.scrollIntoView({ behavior: "smooth" }); }}
-                  className="w-full text-left px-3 py-1.5 rounded-lg text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-50 transition-colors flex items-center gap-2"
-                >
-                  <span>{p.icon}</span>{p.name}
-                </button>
-              ))}
+              {PLATFORM_DOCS.map((p) => {
+                const PIcon = PLATFORM_ICON_MAP[p.id];
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => { setActiveSection("ad-platforms"); setActivePlatform(p.id); document.getElementById("ad-platforms")?.scrollIntoView({ behavior: "smooth" }); }}
+                    className="w-full text-left px-3 py-1.5 rounded-lg text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-50 transition-colors flex items-center gap-2"
+                  >
+                    {PIcon ? <PIcon className="w-4 h-4 shrink-0" /> : <span>{p.icon}</span>}{p.name}
+                  </button>
+                );
+              })}
             </div>
             <div className="pt-3 border-t mt-3">
               <p className="px-3 text-xs text-gray-400 uppercase tracking-wider mb-2">AI Clients</p>
-              {AI_CLIENT_DOCS.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => { setActiveSection("ai-clients"); setActiveAI(c.id); document.getElementById("ai-clients")?.scrollIntoView({ behavior: "smooth" }); }}
-                  className="w-full text-left px-3 py-1.5 rounded-lg text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-50 transition-colors flex items-center gap-2"
-                >
-                  <span>{c.icon}</span>{c.name}
-                </button>
-              ))}
+              {AI_CLIENT_DOCS.map((c) => {
+                const AIcon = AI_ICON_MAP[c.id];
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => { setActiveSection("ai-clients"); setActiveAI(c.id); document.getElementById("ai-clients")?.scrollIntoView({ behavior: "smooth" }); }}
+                    className="w-full text-left px-3 py-1.5 rounded-lg text-sm text-gray-500 hover:text-gray-900 hover:bg-gray-50 transition-colors flex items-center gap-2"
+                  >
+                    {AIcon ? <AIcon className="w-4 h-4 shrink-0" /> : <span>{c.icon}</span>}{c.name}
+                  </button>
+                );
+              })}
             </div>
           </nav>
         </aside>
@@ -378,26 +400,32 @@ export default function DocsPage() {
             <p className="text-muted-foreground mb-6">Step-by-step setup for each ad platform. Each platform requires its own OAuth developer app.</p>
 
             <div className="flex flex-wrap gap-2 mb-8">
-              {PLATFORM_DOCS.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => setActivePlatform(p.id)}
-                  className={cn(
-                    "flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors",
-                    activePlatform === p.id
-                      ? "bg-blue-600 border-blue-600 text-white"
-                      : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
-                  )}
-                >
-                  <span>{p.icon}</span>{p.name}
-                </button>
-              ))}
+              {PLATFORM_DOCS.map((p) => {
+                const PIcon = PLATFORM_ICON_MAP[p.id];
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => setActivePlatform(p.id)}
+                    className={cn(
+                      "flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors",
+                      activePlatform === p.id
+                        ? "bg-blue-600 border-blue-600 text-white"
+                        : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
+                    )}
+                  >
+                    {PIcon ? <PIcon className="w-4 h-4 shrink-0" /> : <span>{p.icon}</span>}{p.name}
+                  </button>
+                );
+              })}
             </div>
 
             {PLATFORM_DOCS.filter((p) => p.id === activePlatform).map((platform) => (
               <div key={platform.id}>
                 <div className={cn("border rounded-2xl p-6 mb-6", platform.color)}>
-                  <h3 className="text-xl font-bold text-gray-900 mb-6">{platform.icon} {platform.name} — Full Setup Guide</h3>
+                  <h3 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-3">
+                    {PLATFORM_ICON_MAP[platform.id] ? (() => { const I = PLATFORM_ICON_MAP[platform.id]; return <I className="w-8 h-8" />; })() : <span>{platform.icon}</span>}
+                    {platform.name} — Full Setup Guide
+                  </h3>
                   <div className="space-y-6">
                     {platform.steps.map((step, i) => (
                       <div key={i} className="flex gap-4">
@@ -450,26 +478,32 @@ export default function DocsPage() {
             <p className="text-muted-foreground mb-6">Connect Digital Rubix to your preferred AI assistant. You'll need your MCP Server URL and API key from the dashboard.</p>
 
             <div className="flex flex-wrap gap-2 mb-8">
-              {AI_CLIENT_DOCS.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setActiveAI(c.id)}
-                  className={cn(
-                    "flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors",
-                    activeAI === c.id
-                      ? "bg-blue-600 border-blue-600 text-white"
-                      : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
-                  )}
-                >
-                  <span>{c.icon}</span>{c.name}
-                </button>
-              ))}
+              {AI_CLIENT_DOCS.map((c) => {
+                const AIcon = AI_ICON_MAP[c.id];
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => setActiveAI(c.id)}
+                    className={cn(
+                      "flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors",
+                      activeAI === c.id
+                        ? "bg-blue-600 border-blue-600 text-white"
+                        : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
+                    )}
+                  >
+                    {AIcon ? <AIcon className="w-4 h-4 shrink-0" /> : <span>{c.icon}</span>}{c.name}
+                  </button>
+                );
+              })}
             </div>
 
             {AI_CLIENT_DOCS.filter((c) => c.id === activeAI).map((client) => (
               <div key={client.id}>
                 <div className="bg-white border border-gray-200 rounded-2xl p-6 mb-6">
-                  <h3 className="text-xl font-bold text-gray-900 mb-6">{client.icon} {client.name} — Setup Guide</h3>
+                  <h3 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-3">
+                    {(() => { const I = AI_ICON_MAP[client.id]; return I ? <I className="w-8 h-8" /> : <span>{client.icon}</span>; })()}
+                    {client.name} — Setup Guide
+                  </h3>
                   <div className="space-y-5">
                     {client.steps.map((step, i) => (
                       <div key={i} className="flex gap-4">

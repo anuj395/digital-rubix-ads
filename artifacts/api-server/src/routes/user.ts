@@ -46,6 +46,17 @@ router.get("/me", requireSession, async (req, res) => {
   });
 });
 
+router.patch("/profile", requireSession, async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const { name } = req.body;
+  if (!name || typeof name !== "string" || name.trim().length === 0) {
+    res.status(400).json({ error: "Name is required" }); return;
+  }
+  await db.update(users).set({ name: name.trim() }).where(eq(users.id, user.id));
+  res.json({ success: true, name: name.trim() });
+});
+
 router.post("/api-keys", requireSession, async (req, res) => {
   const user = await getSessionUser(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }

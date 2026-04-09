@@ -1,75 +1,232 @@
+import { useState } from "react";
 import { useAuth } from "@/context/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useQuery } from "@tanstack/react-query";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
-import { Zap } from "lucide-react";
+import { Zap, User, Shield, CreditCard, CheckCircle2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 
-const PLAN_LABELS: Record<string, string> = {
-  free: "Free — 15 calls/month",
-  plus: "Plus — 150 calls/month",
-  pro: "Pro — 600 calls/month",
-  max: "Max — 3,000 calls/month",
+const PLAN_LABELS: Record<string, { label: string; calls: number; color: string }> = {
+  free: { label: "Free", calls: 15, color: "bg-slate-100 text-slate-600" },
+  plus: { label: "Plus", calls: 150, color: "bg-blue-100 text-blue-700" },
+  pro:  { label: "Pro",  calls: 600, color: "bg-purple-100 text-purple-700" },
+  max:  { label: "Max",  calls: 3000, color: "bg-amber-100 text-amber-700" },
 };
 
 export default function SettingsPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const { data } = useQuery({
     queryKey: ["me"],
     queryFn: () => fetch("/api/user/me", { credentials: "include" }).then((r) => r.json()),
   });
 
+  const [editingName, setEditingName] = useState(false);
+  const [nameValue, setNameValue] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const updateProfileMutation = useMutation({
+    mutationFn: (name: string) =>
+      fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ name }),
+      }).then((r) => r.json()),
+    onSuccess: (result) => {
+      if (result.error) {
+        toast({ title: result.error, variant: "destructive" });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ["me"] });
+        queryClient.invalidateQueries({ queryKey: ["auth-user"] });
+        toast({ title: "Profile updated" });
+        setEditingName(false);
+      }
+    },
+  });
+
+  const plan = data?.user?.plan ?? user?.plan ?? "free";
+  const planInfo = PLAN_LABELS[plan] ?? PLAN_LABELS.free;
+  const usage = data?.usage ?? { used: 0, limit: planInfo.calls };
+  const usagePercent = Math.min(100, (usage.used / usage.limit) * 100);
+  const displayName = data?.user?.name ?? user?.name ?? "";
+  const email = data?.user?.email ?? user?.email ?? "";
+  const initials = (displayName || email || "U").charAt(0).toUpperCase();
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="text-muted-foreground mt-1">Manage your account and subscription.</p>
+        <p className="text-muted-foreground mt-1">Manage your account and preferences.</p>
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Profile</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
+        <CardHeader className="flex-row items-center gap-2 pb-4">
+          <User className="w-4 h-4 text-muted-foreground" />
+          <CardTitle className="text-base">Profile</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-xl">
-              {(user?.name ?? user?.email ?? "U").charAt(0).toUpperCase()}
+            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-bold text-2xl shadow-sm shrink-0">
+              {initials}
             </div>
-            <div>
-              <p className="font-medium text-lg">{user?.name || "—"}</p>
-              <p className="text-muted-foreground text-sm">{user?.email}</p>
+            <div className="min-w-0">
+              <p className="font-semibold text-lg leading-tight">{displayName || "No name set"}</p>
+              <p className="text-muted-foreground text-sm truncate">{email}</p>
+              <Badge className={cn("mt-1.5 text-xs", planInfo.color)}>{planInfo.label} Plan</Badge>
+            </div>
+          </div>
+
+          <div className="border-t pt-4 space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="display-name">Display Name</Label>
+              {editingName ? (
+                <div className="flex gap-2">
+                  <Input
+                    id="display-name"
+                    value={nameValue}
+                    onChange={(e) => setNameValue(e.target.value)}
+                    placeholder="Your name"
+                    className="max-w-xs"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") updateProfileMutation.mutate(nameValue);
+                      if (e.key === "Escape") setEditingName(false);
+                    }}
+                    autoFocus
+                  />
+                  <Button
+                    size="sm"
+                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                    onClick={() => updateProfileMutation.mutate(nameValue)}
+                    disabled={updateProfileMutation.isPending || !nameValue.trim()}
+                  >
+                    {updateProfileMutation.isPending ? "Saving…" : "Save"}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setEditingName(false)}>Cancel</Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-muted-foreground">{displayName || "Not set"}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    onClick={() => { setNameValue(displayName); setEditingName(true); }}
+                  >
+                    Edit
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <Label>Email Address</Label>
+              <p className="text-sm text-muted-foreground">{email}</p>
+              <p className="text-xs text-muted-foreground">Email cannot be changed. Contact support if needed.</p>
             </div>
           </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Subscription</CardTitle></CardHeader>
+        <CardHeader className="flex-row items-center gap-2 pb-4">
+          <CreditCard className="w-4 h-4 text-muted-foreground" />
+          <CardTitle className="text-base">Subscription</CardTitle>
+        </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-medium">{PLAN_LABELS[data?.user?.plan ?? user?.plan ?? "free"] ?? "Free"}</p>
-              <p className="text-muted-foreground text-sm">
-                {data?.usage?.used ?? 0} of {data?.usage?.limit ?? 15} tool calls used this month
+              <div className="flex items-center gap-2">
+                <p className="font-semibold">{planInfo.label} Plan</p>
+                <Badge className={cn("text-xs", planInfo.color)}>{planInfo.calls.toLocaleString()} calls/mo</Badge>
+              </div>
+              <p className="text-muted-foreground text-sm mt-1">
+                {usage.used} of {usage.limit} tool calls used this month
               </p>
             </div>
-            <Link href="/pricing">
-              <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white">
-                <Zap className="w-3 h-3 mr-1" /> Upgrade
-              </Button>
-            </Link>
+            {plan !== "max" && (
+              <Link href="/billing">
+                <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5">
+                  <Zap className="w-3.5 h-3.5" /> Upgrade
+                </Button>
+              </Link>
+            )}
+          </div>
+          <div className="space-y-1">
+            <div className="h-2 bg-muted rounded-full overflow-hidden">
+              <div
+                className={cn("h-full rounded-full transition-all", usagePercent > 80 ? "bg-amber-500" : "bg-blue-600")}
+                style={{ width: `${usagePercent}%` }}
+              />
+            </div>
+            {usagePercent > 80 && (
+              <p className="text-amber-600 text-xs">Running low — <Link href="/billing" className="underline">upgrade now</Link></p>
+            )}
+          </div>
+          <div className="border-t pt-3">
+            <p className="text-xs text-muted-foreground">
+              View full billing details and plan comparison on the{" "}
+              <Link href="/billing" className="text-blue-600 hover:underline">Billing page</Link>.
+            </p>
           </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Danger Zone</CardTitle></CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground text-sm mb-4">
-            Deleting your account will remove all connected ad platforms and API keys permanently.
+        <CardHeader className="flex-row items-center gap-2 pb-4">
+          <Shield className="w-4 h-4 text-muted-foreground" />
+          <CardTitle className="text-base">Security</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-sm">Password</p>
+              <p className="text-xs text-muted-foreground">Change your account password</p>
+            </div>
+            <Button size="sm" variant="outline" disabled className="text-xs">Coming soon</Button>
+          </div>
+          <div className="flex items-center justify-between pt-2 border-t">
+            <div>
+              <p className="font-medium text-sm flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-green-500" />
+                Session Active
+              </p>
+              <p className="text-xs text-muted-foreground">Signed in as {email}</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="border-destructive/30">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base text-destructive">Danger Zone</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-muted-foreground text-sm">
+            Permanently delete your account and remove all connected ad platforms, API keys, and data. This cannot be undone.
           </p>
-          <Button variant="destructive" size="sm" disabled>
-            Delete account
-          </Button>
+          {!confirmDelete ? (
+            <Button variant="outline" size="sm" className="border-destructive text-destructive hover:bg-destructive/10" onClick={() => setConfirmDelete(true)}>
+              Delete Account
+            </Button>
+          ) : (
+            <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-4 space-y-3">
+              <p className="text-sm font-medium text-destructive">Are you absolutely sure?</p>
+              <p className="text-xs text-muted-foreground">This will permanently delete your account and all associated data.</p>
+              <div className="flex gap-2">
+                <Button variant="destructive" size="sm" disabled>Confirm Delete</Button>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>Cancel</Button>
+              </div>
+              <p className="text-xs text-muted-foreground">Contact support@digitalrubix.com to complete account deletion.</p>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

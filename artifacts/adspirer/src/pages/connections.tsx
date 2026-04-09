@@ -5,14 +5,15 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, CheckCircle2, Link2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon } from "@/components/platform-icons";
 
 const PLATFORMS = [
   {
     id: "google_ads",
     name: "Google Ads",
-    icon: "🟡",
+    Icon: GoogleAdsIcon,
     color: "bg-yellow-500/10 border-yellow-500/20",
-    badgeColor: "bg-yellow-500/20 text-yellow-700",
+    badgeColor: "bg-yellow-100 text-yellow-700",
     connectPath: "/api/oauth/google/connect",
     disconnectPath: "/api/oauth/google/disconnect",
     tools: ["list campaigns", "pause/enable", "update budget", "get keywords", "performance reports"],
@@ -21,9 +22,9 @@ const PLATFORMS = [
   {
     id: "meta_ads",
     name: "Meta Ads",
-    icon: "🔵",
+    Icon: MetaAdsIcon,
     color: "bg-blue-500/10 border-blue-500/20",
-    badgeColor: "bg-blue-500/20 text-blue-700",
+    badgeColor: "bg-blue-100 text-blue-700",
     connectPath: "/api/oauth/meta/connect",
     disconnectPath: "/api/oauth/meta/disconnect",
     tools: ["list campaigns", "pause/enable", "create campaigns", "ad set management", "insights"],
@@ -32,9 +33,9 @@ const PLATFORMS = [
   {
     id: "linkedin_ads",
     name: "LinkedIn Ads",
-    icon: "🔷",
+    Icon: LinkedInAdsIcon,
     color: "bg-sky-500/10 border-sky-500/20",
-    badgeColor: "bg-sky-500/20 text-sky-700",
+    badgeColor: "bg-sky-100 text-sky-700",
     connectPath: "/api/oauth/linkedin/connect",
     disconnectPath: "/api/oauth/linkedin/disconnect",
     tools: ["list campaigns", "pause/update", "analytics", "budget management"],
@@ -43,9 +44,9 @@ const PLATFORMS = [
   {
     id: "tiktok_ads",
     name: "TikTok Ads",
-    icon: "⬛",
+    Icon: TikTokAdsIcon,
     color: "bg-pink-500/10 border-pink-500/20",
-    badgeColor: "bg-pink-500/20 text-pink-700",
+    badgeColor: "bg-pink-100 text-pink-700",
     connectPath: "/api/oauth/tiktok/connect",
     disconnectPath: "/api/oauth/tiktok/disconnect",
     tools: ["list campaigns", "pause/enable", "reports", "ad group management"],
@@ -103,9 +104,7 @@ export default function ConnectionsPage() {
         <div className="flex items-center gap-2">
           <div className="flex gap-1">
             {PLATFORMS.map((p) => (
-              <span key={p.id} className={cn("text-lg", connectedPlatformIds.has(p.id) ? "" : "opacity-20 grayscale")} title={p.name}>
-                {p.icon}
-              </span>
+              <p.Icon key={p.id} className={cn("w-6 h-6", connectedPlatformIds.has(p.id) ? "" : "opacity-20 grayscale")} />
             ))}
           </div>
           <Badge variant="outline" className="font-medium">{connectedCount}/4 connected</Badge>
@@ -133,7 +132,7 @@ export default function ConnectionsPage() {
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <span className="text-3xl">{platform.icon}</span>
+                    <platform.Icon className="w-10 h-10 shrink-0" />
                     <div>
                       <CardTitle className="text-base">{platform.name}</CardTitle>
                       <p className="text-xs text-muted-foreground mt-0.5">{platform.description}</p>
