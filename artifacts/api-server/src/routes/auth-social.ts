@@ -7,17 +7,36 @@ import { randomUUID } from "crypto";
 
 const router = Router();
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? "";
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? "";
-const META_APP_ID = process.env.META_APP_ID ?? "";
-const META_APP_SECRET = process.env.META_APP_SECRET ?? "";
-const LINKEDIN_CLIENT_ID = process.env.LINKEDIN_CLIENT_ID ?? "";
-const LINKEDIN_CLIENT_SECRET = process.env.LINKEDIN_CLIENT_SECRET ?? "";
-const BASE_URL = process.env.PUBLIC_URL ?? "http://localhost:3000";
+function getBase() {
+  return (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
+}
 
-const GOOGLE_REDIRECT = `${BASE_URL}/api/auth/social/google/callback`;
-const FACEBOOK_REDIRECT = `${BASE_URL}/api/auth/social/facebook/callback`;
-const LINKEDIN_REDIRECT = `${BASE_URL}/api/auth/social/linkedin/callback`;
+function googleCreds() {
+  const base = getBase();
+  return {
+    clientId: process.env.GOOGLE_CLIENT_ID ?? "",
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+    redirect: `${base}/api/auth/social/google/callback`,
+  };
+}
+
+function facebookCreds() {
+  const base = getBase();
+  return {
+    appId: process.env.META_APP_ID ?? "",
+    appSecret: process.env.META_APP_SECRET ?? "",
+    redirect: `${base}/api/auth/social/facebook/callback`,
+  };
+}
+
+function linkedinCreds() {
+  const base = getBase();
+  return {
+    clientId: process.env.LINKEDIN_CLIENT_ID ?? "",
+    clientSecret: process.env.LINKEDIN_CLIENT_SECRET ?? "",
+    redirect: `${base}/api/auth/social/linkedin/callback`,
+  };
+}
 
 async function findOrCreateUser(
   opts: { googleId?: string; facebookId?: string; linkedinId?: string; email: string; name?: string; avatarUrl?: string }
@@ -62,18 +81,19 @@ async function findOrCreateUser(
   return user;
 }
 
-// ─── Google ──────────────────────────────────────────────────────────────────
+// ─── Google ───────────────────────────────────────────────────────────────────
 
 router.get("/google", (req, res) => {
-  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+  const { clientId, clientSecret, redirect } = googleCreds();
+  if (!clientId || !clientSecret) {
     res.redirect("/sign-in?error=google_not_configured");
     return;
   }
   const state = randomUUID();
   (req.session as any).socialState = state;
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-  url.searchParams.set("client_id", GOOGLE_CLIENT_ID);
-  url.searchParams.set("redirect_uri", GOOGLE_REDIRECT);
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("redirect_uri", redirect);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", "openid email profile");
   url.searchParams.set("state", state);
@@ -86,13 +106,14 @@ router.get("/google/callback", async (req, res) => {
   const { code, error } = req.query as Record<string, string>;
   if (error || !code) { res.redirect("/sign-in?error=google_denied"); return; }
 
+  const { clientId, clientSecret, redirect } = googleCreds();
   try {
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
-        code, client_id: GOOGLE_CLIENT_ID, client_secret: GOOGLE_CLIENT_SECRET,
-        redirect_uri: GOOGLE_REDIRECT, grant_type: "authorization_code",
+        code, client_id: clientId, client_secret: clientSecret,
+        redirect_uri: redirect, grant_type: "authorization_code",
       }),
     });
     const tokens = await tokenRes.json() as any;
@@ -118,18 +139,19 @@ router.get("/google/callback", async (req, res) => {
   }
 });
 
-// ─── Facebook / Meta ─────────────────────────────────────────────────────────
+// ─── Facebook / Meta ──────────────────────────────────────────────────────────
 
 router.get("/facebook", (req, res) => {
-  if (!META_APP_ID || !META_APP_SECRET) {
+  const { appId, appSecret, redirect } = facebookCreds();
+  if (!appId || !appSecret) {
     res.redirect("/sign-in?error=facebook_not_configured");
     return;
   }
   const state = randomUUID();
   (req.session as any).socialState = state;
   const url = new URL("https://www.facebook.com/v19.0/dialog/oauth");
-  url.searchParams.set("client_id", META_APP_ID);
-  url.searchParams.set("redirect_uri", FACEBOOK_REDIRECT);
+  url.searchParams.set("client_id", appId);
+  url.searchParams.set("redirect_uri", redirect);
   url.searchParams.set("scope", "email,public_profile");
   url.searchParams.set("state", state);
   req.session.save(() => res.redirect(url.toString()));
@@ -139,11 +161,12 @@ router.get("/facebook/callback", async (req, res) => {
   const { code, error } = req.query as Record<string, string>;
   if (error || !code) { res.redirect("/sign-in?error=facebook_denied"); return; }
 
+  const { appId, appSecret, redirect } = facebookCreds();
   try {
     const tokenRes = await fetch(
       `https://graph.facebook.com/v19.0/oauth/access_token?${new URLSearchParams({
-        client_id: META_APP_ID, client_secret: META_APP_SECRET,
-        redirect_uri: FACEBOOK_REDIRECT, code,
+        client_id: appId, client_secret: appSecret,
+        redirect_uri: redirect, code,
       })}`
     );
     const tokens = await tokenRes.json() as any;
@@ -173,15 +196,16 @@ router.get("/facebook/callback", async (req, res) => {
 // ─── LinkedIn ─────────────────────────────────────────────────────────────────
 
 router.get("/linkedin", (req, res) => {
-  if (!LINKEDIN_CLIENT_ID || !LINKEDIN_CLIENT_SECRET) {
+  const { clientId, clientSecret, redirect } = linkedinCreds();
+  if (!clientId || !clientSecret) {
     res.redirect("/sign-in?error=linkedin_not_configured");
     return;
   }
   const state = randomUUID();
   (req.session as any).socialState = state;
   const url = new URL("https://www.linkedin.com/oauth/v2/authorization");
-  url.searchParams.set("client_id", LINKEDIN_CLIENT_ID);
-  url.searchParams.set("redirect_uri", LINKEDIN_REDIRECT);
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("redirect_uri", redirect);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", "openid email profile");
   url.searchParams.set("state", state);
@@ -192,14 +216,15 @@ router.get("/linkedin/callback", async (req, res) => {
   const { code, error } = req.query as Record<string, string>;
   if (error || !code) { res.redirect("/sign-in?error=linkedin_denied"); return; }
 
+  const { clientId, clientSecret, redirect } = linkedinCreds();
   try {
     const tokenRes = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         grant_type: "authorization_code", code,
-        client_id: LINKEDIN_CLIENT_ID, client_secret: LINKEDIN_CLIENT_SECRET,
-        redirect_uri: LINKEDIN_REDIRECT,
+        client_id: clientId, client_secret: clientSecret,
+        redirect_uri: redirect,
       }),
     });
     const tokens = await tokenRes.json() as any;

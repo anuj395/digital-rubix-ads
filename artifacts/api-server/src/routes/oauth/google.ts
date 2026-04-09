@@ -14,10 +14,11 @@ const SCOPES = [
 ].join(" ");
 
 function getCreds() {
+  const base = (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
   return {
     clientId: process.env.GOOGLE_CLIENT_ID ?? "",
     clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-    redirectUri: `${process.env.PUBLIC_URL ?? "https://digitalrubix.co"}/api/oauth/google/callback`,
+    redirectUri: `${base}/api/oauth/google/callback`,
   };
 }
 

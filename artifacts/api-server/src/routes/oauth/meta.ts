@@ -9,10 +9,11 @@ const router = Router();
 const SCOPES = "ads_management,ads_read,business_management,read_insights";
 
 function getCreds() {
+  const base = (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
   return {
     appId: process.env.META_APP_ID ?? "",
     appSecret: process.env.META_APP_SECRET ?? "",
-    redirectUri: `${process.env.PUBLIC_URL ?? "https://digitalrubix.co"}/api/oauth/meta/callback`,
+    redirectUri: `${base}/api/oauth/meta/callback`,
   };
 }
 

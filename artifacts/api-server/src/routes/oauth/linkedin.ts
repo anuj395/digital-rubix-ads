@@ -9,10 +9,11 @@ const router = Router();
 const SCOPES = "r_ads,rw_ads,r_ads_reporting,r_basicprofile,r_emailaddress";
 
 function getCreds() {
+  const base = (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
   return {
     clientId: process.env.LINKEDIN_CLIENT_ID ?? "",
     clientSecret: process.env.LINKEDIN_CLIENT_SECRET ?? "",
-    redirectUri: `${process.env.PUBLIC_URL ?? "https://digitalrubix.co"}/api/oauth/linkedin/callback`,
+    redirectUri: `${base}/api/oauth/linkedin/callback`,
   };
 }
 

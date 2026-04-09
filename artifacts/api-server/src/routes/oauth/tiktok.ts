@@ -7,10 +7,11 @@ import { requireSession } from "../../middlewares/sessionAuth.js";
 const router = Router();
 
 function getCreds() {
+  const base = (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
   return {
     appId: process.env.TIKTOK_APP_ID ?? "",
     appSecret: process.env.TIKTOK_APP_SECRET ?? "",
-    redirectUri: `${process.env.PUBLIC_URL ?? "https://digitalrubix.co"}/api/oauth/tiktok/callback`,
+    redirectUri: `${base}/api/oauth/tiktok/callback`,
   };
 }
 
