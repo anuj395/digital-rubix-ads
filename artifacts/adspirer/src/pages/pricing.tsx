@@ -1,11 +1,56 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { CheckCircle2, Zap, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PublicNav, PublicFooter } from "@/components/public-layout";
 import { useAuth } from "@/context/auth";
 import { useToast } from "@/hooks/use-toast";
+
+const FAQ_ITEMS = [
+  {
+    q: "What is an MCP server and how does Digital Rubix work?",
+    a: "MCP (Model Context Protocol) is an open standard that lets AI assistants like Claude and ChatGPT connect to external tools. Digital Rubix acts as a bridge — you connect your ad accounts once, and then any MCP-compatible AI can read data, create campaigns, and make changes by calling our tools. No more copying numbers between dashboards.",
+  },
+  {
+    q: "Which AI assistants are supported?",
+    a: "Any AI that supports MCP works out of the box — Claude (claude.ai), Claude Code, Cursor, Gemini CLI, and ChatGPT (via the Plugins/GPT Actions layer). We provide ready-made config snippets for each on the Setup page.",
+  },
+  {
+    q: "Which ad platforms can I connect?",
+    a: "Google Ads, Meta Ads (Facebook & Instagram), LinkedIn Ads, and TikTok Ads. Each platform connects via OAuth — you never share your username or password with us. Tokens are encrypted and stored per-account.",
+  },
+  {
+    q: "What counts as a tool call?",
+    a: "One tool call = one action your AI takes on an ad platform. Examples: listing campaigns, pausing an ad set, creating a keyword, fetching a performance report. AI thinking/reasoning, failed requests due to disconnected accounts, and rate-limited retries do NOT count against your quota.",
+  },
+  {
+    q: "What happens when I hit my monthly limit?",
+    a: "Your AI will receive a clear error message explaining the limit has been reached, so it can inform you. Your existing campaigns and data are unaffected. You can upgrade your plan at any time mid-month — your quota resets to the new tier immediately.",
+  },
+  {
+    q: "Can I upgrade or downgrade anytime?",
+    a: "Yes. Upgrades take effect immediately and your quota jumps to the new tier. Downgrades take effect at the end of your current billing cycle — you keep your current quota until then.",
+  },
+  {
+    q: "Is my advertising data safe?",
+    a: "We store only OAuth tokens (never passwords), a log of tool calls (what action was taken, when, success/fail), and your account metadata. We do not store campaign creatives, audience lists, or billing data from your ad platforms. All data is encrypted at rest and in transit.",
+  },
+  {
+    q: "Do I need technical skills to get started?",
+    a: "No. If you can copy-paste a JSON config into Claude's settings, you're good. Our Setup page walks you through it step by step for each AI client. Most users are connected and running their first AI campaign in under 10 minutes.",
+  },
+  {
+    q: "Can I manage multiple ad accounts on the same platform?",
+    a: "Yes. You can connect one OAuth token per platform (which grants access to all accounts under that login). When asking the AI to work on a specific account, just mention the account name or ID — it will use the right one automatically.",
+  },
+  {
+    q: "Do you offer refunds?",
+    a: "If you're not satisfied within the first 7 days of a paid plan, reach out and we'll sort it out. After 7 days, plans are non-refundable but you can cancel anytime to stop future charges.",
+  },
+];
+
 
 const PLANS = [
   {
@@ -203,6 +248,27 @@ export default function PricingPage() {
               </ul>
             </div>
           </div>
+        </div>
+
+        <div className="mb-16">
+          <h2 className="text-2xl font-bold text-gray-900 text-center mb-2">Frequently Asked Questions</h2>
+          <p className="text-muted-foreground text-center mb-8">Everything you need to know before getting started.</p>
+          <Accordion type="single" collapsible className="w-full max-w-3xl mx-auto space-y-2">
+            {FAQ_ITEMS.map((item, i) => (
+              <AccordionItem
+                key={i}
+                value={`faq-${i}`}
+                className="border border-gray-200 rounded-xl px-6 bg-white shadow-sm"
+              >
+                <AccordionTrigger className="text-left text-gray-900 font-medium hover:no-underline py-5">
+                  {item.q}
+                </AccordionTrigger>
+                <AccordionContent className="text-muted-foreground pb-5 leading-relaxed">
+                  {item.a}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
         </div>
 
         <div className="text-center bg-blue-600 rounded-2xl p-12">
