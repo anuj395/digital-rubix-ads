@@ -6,22 +6,27 @@ import { requireSession } from "../../middlewares/sessionAuth.js";
 
 const router = Router();
 
-const LINKEDIN_CLIENT_ID = process.env.LINKEDIN_CLIENT_ID ?? "";
-const LINKEDIN_CLIENT_SECRET = process.env.LINKEDIN_CLIENT_SECRET ?? "";
-const BASE_URL = process.env.PUBLIC_URL ?? "http://localhost:3000";
-const REDIRECT_URI = `${BASE_URL}/api/oauth/linkedin/callback`;
 const SCOPES = "r_ads,rw_ads,r_ads_reporting,r_basicprofile,r_emailaddress";
 
+function getCreds() {
+  return {
+    clientId: process.env.LINKEDIN_CLIENT_ID ?? "",
+    clientSecret: process.env.LINKEDIN_CLIENT_SECRET ?? "",
+    redirectUri: `${process.env.PUBLIC_URL ?? "https://digitalrubix.co"}/api/oauth/linkedin/callback`,
+  };
+}
+
 router.get("/connect", requireSession, (_req, res) => {
-  if (!LINKEDIN_CLIENT_ID || !LINKEDIN_CLIENT_SECRET) {
-    res.status(400).json({ error: "LinkedIn Ads OAuth credentials are not configured. Add LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET environment variables." });
+  const { clientId, clientSecret, redirectUri } = getCreds();
+  if (!clientId || !clientSecret) {
+    res.status(400).json({ error: "LinkedIn Ads OAuth credentials are not configured. Add LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET in Admin → Integrations." });
     return;
   }
   const state = crypto.randomUUID();
   const url = new URL("https://www.linkedin.com/oauth/v2/authorization");
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("client_id", LINKEDIN_CLIENT_ID);
-  url.searchParams.set("redirect_uri", REDIRECT_URI);
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("state", state);
   url.searchParams.set("scope", SCOPES);
   res.json({ url: url.toString() });
@@ -29,13 +34,14 @@ router.get("/connect", requireSession, (_req, res) => {
 
 router.get("/callback", async (req, res) => {
   const { code, error } = req.query as Record<string, string>;
-  if (error) { res.redirect("/dashboard?error=linkedin_oauth_denied"); return; }
+  if (error) { res.redirect("/connections?error=linkedin_oauth_denied"); return; }
 
+  const { clientId, clientSecret, redirectUri } = getCreds();
   try {
     const tokenRes = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI, client_id: LINKEDIN_CLIENT_ID, client_secret: LINKEDIN_CLIENT_SECRET }),
+      body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, client_secret: clientSecret }),
     });
     const tokens = await tokenRes.json() as any;
     if (!tokens.access_token) throw new Error("No access token");
@@ -52,7 +58,7 @@ router.get("/callback", async (req, res) => {
     const email = emailData?.elements?.[0]?.["handle~"]?.emailAddress ?? "";
 
     const userId = req.session?.userId;
-    if (!userId) { res.redirect("/dashboard?error=not_authenticated"); return; }
+    if (!userId) { res.redirect("/connections?error=not_authenticated"); return; }
 
     const expiresAt = tokens.expires_in ? new Date(Date.now() + tokens.expires_in * 1000) : null;
     const firstName = profile.firstName?.localized?.en_US ?? "";
@@ -69,9 +75,9 @@ router.get("/callback", async (req, res) => {
       set: { accessToken: tokens.access_token, refreshToken: tokens.refresh_token ?? null, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
-    res.redirect("/dashboard?connected=linkedin_ads");
+    res.redirect("/connections?connected=linkedin_ads");
   } catch (e: any) {
-    res.redirect("/dashboard?error=linkedin_oauth_failed");
+    res.redirect("/connections?error=linkedin_oauth_failed");
   }
 });
 

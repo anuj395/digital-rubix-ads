@@ -6,21 +6,26 @@ import { requireSession } from "../../middlewares/sessionAuth.js";
 
 const router = Router();
 
-const META_APP_ID = process.env.META_APP_ID ?? "";
-const META_APP_SECRET = process.env.META_APP_SECRET ?? "";
-const BASE_URL = process.env.PUBLIC_URL ?? "http://localhost:3000";
-const REDIRECT_URI = `${BASE_URL}/api/oauth/meta/callback`;
 const SCOPES = "ads_management,ads_read,business_management,read_insights";
 
+function getCreds() {
+  return {
+    appId: process.env.META_APP_ID ?? "",
+    appSecret: process.env.META_APP_SECRET ?? "",
+    redirectUri: `${process.env.PUBLIC_URL ?? "https://digitalrubix.co"}/api/oauth/meta/callback`,
+  };
+}
+
 router.get("/connect", requireSession, (_req, res) => {
-  if (!META_APP_ID || !META_APP_SECRET) {
-    res.status(400).json({ error: "Meta Ads OAuth credentials are not configured. Add META_APP_ID and META_APP_SECRET environment variables." });
+  const { appId, appSecret, redirectUri } = getCreds();
+  if (!appId || !appSecret) {
+    res.status(400).json({ error: "Meta Ads OAuth credentials are not configured. Add META_APP_ID and META_APP_SECRET in Admin → Integrations." });
     return;
   }
   const state = crypto.randomUUID();
   const url = new URL("https://www.facebook.com/v21.0/dialog/oauth");
-  url.searchParams.set("client_id", META_APP_ID);
-  url.searchParams.set("redirect_uri", REDIRECT_URI);
+  url.searchParams.set("client_id", appId);
+  url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("scope", SCOPES);
   url.searchParams.set("state", state);
   url.searchParams.set("response_type", "code");
@@ -29,17 +34,18 @@ router.get("/connect", requireSession, (_req, res) => {
 
 router.get("/callback", async (req, res) => {
   const { code, error } = req.query as Record<string, string>;
-  if (error) { res.redirect("/dashboard?error=meta_oauth_denied"); return; }
+  if (error) { res.redirect("/connections?error=meta_oauth_denied"); return; }
 
+  const { appId, appSecret, redirectUri } = getCreds();
   try {
     const tokenRes = await fetch(
-      `https://graph.facebook.com/v21.0/oauth/access_token?client_id=${META_APP_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&client_secret=${META_APP_SECRET}&code=${code}`
+      `https://graph.facebook.com/v21.0/oauth/access_token?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${appSecret}&code=${code}`
     );
     const tokens = await tokenRes.json() as any;
     if (!tokens.access_token) throw new Error("No access token");
 
     const longLivedRes = await fetch(
-      `https://graph.facebook.com/v21.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${META_APP_ID}&client_secret=${META_APP_SECRET}&fb_exchange_token=${tokens.access_token}`
+      `https://graph.facebook.com/v21.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${tokens.access_token}`
     );
     const longLived = await longLivedRes.json() as any;
     const accessToken = longLived.access_token ?? tokens.access_token;
@@ -48,7 +54,7 @@ router.get("/callback", async (req, res) => {
     const profile = await profileRes.json() as any;
 
     const userId = req.session?.userId;
-    if (!userId) { res.redirect("/dashboard?error=not_authenticated"); return; }
+    if (!userId) { res.redirect("/connections?error=not_authenticated"); return; }
 
     const expiresAt = longLived.expires_in ? new Date(Date.now() + longLived.expires_in * 1000) : null;
 
@@ -62,9 +68,9 @@ router.get("/callback", async (req, res) => {
       set: { accessToken, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
-    res.redirect("/dashboard?connected=meta_ads");
+    res.redirect("/connections?connected=meta_ads");
   } catch (e: any) {
-    res.redirect("/dashboard?error=meta_oauth_failed");
+    res.redirect("/connections?error=meta_oauth_failed");
   }
 });
 

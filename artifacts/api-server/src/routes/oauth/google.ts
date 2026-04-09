@@ -6,11 +6,6 @@ import { requireSession } from "../../middlewares/sessionAuth.js";
 
 const router = Router();
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? "";
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? "";
-const BASE_URL = process.env.PUBLIC_URL ?? "http://localhost:3000";
-const REDIRECT_URI = `${BASE_URL}/api/oauth/google/callback`;
-
 const SCOPES = [
   "https://www.googleapis.com/auth/adwords",
   "openid",
@@ -18,15 +13,25 @@ const SCOPES = [
   "profile",
 ].join(" ");
 
+function getCreds() {
+  return {
+    clientId: process.env.GOOGLE_CLIENT_ID ?? "",
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+    redirectUri: `${process.env.PUBLIC_URL ?? "https://digitalrubix.co"}/api/oauth/google/callback`,
+  };
+}
+
 router.get("/connect", requireSession, (_req, res) => {
-  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
-    res.status(400).json({ error: "Google Ads OAuth credentials are not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables." });
+  const { clientId, clientSecret } = getCreds();
+  if (!clientId || !clientSecret) {
+    res.status(400).json({ error: "Google Ads OAuth credentials are not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Admin → Integrations." });
     return;
   }
+  const { redirectUri } = getCreds();
   const state = crypto.randomUUID();
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-  url.searchParams.set("client_id", GOOGLE_CLIENT_ID);
-  url.searchParams.set("redirect_uri", REDIRECT_URI);
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", SCOPES);
   url.searchParams.set("access_type", "offline");
@@ -37,16 +42,16 @@ router.get("/connect", requireSession, (_req, res) => {
 
 router.get("/callback", async (req, res) => {
   const { code, error } = req.query as Record<string, string>;
-
   if (error) { res.redirect("/dashboard?error=google_oauth_denied"); return; }
 
+  const { clientId, clientSecret, redirectUri } = getCreds();
   try {
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
-        code, client_id: GOOGLE_CLIENT_ID, client_secret: GOOGLE_CLIENT_SECRET,
-        redirect_uri: REDIRECT_URI, grant_type: "authorization_code",
+        code, client_id: clientId, client_secret: clientSecret,
+        redirect_uri: redirectUri, grant_type: "authorization_code",
       }),
     });
     const tokens = await tokenRes.json() as any;
@@ -73,9 +78,9 @@ router.get("/callback", async (req, res) => {
       set: { accessToken: tokens.access_token, refreshToken: tokens.refresh_token ?? null, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
-    res.redirect("/dashboard?connected=google_ads");
+    res.redirect("/connections?connected=google_ads");
   } catch (e: any) {
-    res.redirect("/dashboard?error=google_oauth_failed");
+    res.redirect("/connections?error=google_oauth_failed");
   }
 });
 

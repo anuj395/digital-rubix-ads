@@ -6,33 +6,38 @@ import { requireSession } from "../../middlewares/sessionAuth.js";
 
 const router = Router();
 
-const TIKTOK_APP_ID = process.env.TIKTOK_APP_ID ?? "";
-const TIKTOK_APP_SECRET = process.env.TIKTOK_APP_SECRET ?? "";
-const BASE_URL = process.env.PUBLIC_URL ?? "http://localhost:3000";
-const REDIRECT_URI = `${BASE_URL}/api/oauth/tiktok/callback`;
+function getCreds() {
+  return {
+    appId: process.env.TIKTOK_APP_ID ?? "",
+    appSecret: process.env.TIKTOK_APP_SECRET ?? "",
+    redirectUri: `${process.env.PUBLIC_URL ?? "https://digitalrubix.co"}/api/oauth/tiktok/callback`,
+  };
+}
 
 router.get("/connect", requireSession, (_req, res) => {
-  if (!TIKTOK_APP_ID || !TIKTOK_APP_SECRET) {
-    res.status(400).json({ error: "TikTok Ads OAuth credentials are not configured. Add TIKTOK_APP_ID and TIKTOK_APP_SECRET environment variables." });
+  const { appId, appSecret, redirectUri } = getCreds();
+  if (!appId || !appSecret) {
+    res.status(400).json({ error: "TikTok Ads OAuth credentials are not configured. Add TIKTOK_APP_ID and TIKTOK_APP_SECRET in Admin → Integrations." });
     return;
   }
   const state = crypto.randomUUID();
   const url = new URL("https://business-api.tiktok.com/portal/auth");
-  url.searchParams.set("app_id", TIKTOK_APP_ID);
-  url.searchParams.set("redirect_uri", REDIRECT_URI);
+  url.searchParams.set("app_id", appId);
+  url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("state", state);
   res.json({ url: url.toString() });
 });
 
 router.get("/callback", async (req, res) => {
   const { auth_code, error } = req.query as Record<string, string>;
-  if (error) { res.redirect("/dashboard?error=tiktok_oauth_denied"); return; }
+  if (error) { res.redirect("/connections?error=tiktok_oauth_denied"); return; }
 
+  const { appId, appSecret } = getCreds();
   try {
     const tokenRes = await fetch("https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ app_id: TIKTOK_APP_ID, auth_code, secret: TIKTOK_APP_SECRET, grant_type: "authorization_code" }),
+      body: JSON.stringify({ app_id: appId, auth_code, secret: appSecret, grant_type: "authorization_code" }),
     });
     const tokenData = await tokenRes.json() as any;
     if (tokenData.code !== 0) throw new Error(tokenData.message);
@@ -40,7 +45,7 @@ router.get("/callback", async (req, res) => {
     const { access_token, advertiser_id, expires_in, scope } = tokenData.data;
 
     const userId = req.session?.userId;
-    if (!userId) { res.redirect("/dashboard?error=not_authenticated"); return; }
+    if (!userId) { res.redirect("/connections?error=not_authenticated"); return; }
 
     const expiresAt = expires_in ? new Date(Date.now() + expires_in * 1000) : null;
 
@@ -56,9 +61,9 @@ router.get("/callback", async (req, res) => {
       set: { accessToken: access_token, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
-    res.redirect("/dashboard?connected=tiktok_ads");
+    res.redirect("/connections?connected=tiktok_ads");
   } catch (e: any) {
-    res.redirect("/dashboard?error=tiktok_oauth_failed");
+    res.redirect("/connections?error=tiktok_oauth_failed");
   }
 });
 
