@@ -59,6 +59,22 @@ async function getValidToken(account: any): Promise<string | null> {
   return account.accessToken;
 }
 
+async function gaqlSearch(customerId: string, accessToken: string, developerToken: string, query: string, loginId?: string): Promise<any[]> {
+  const res = await fetch(`https://googleads.googleapis.com/v20/customers/${customerId}/googleAds:searchStream`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "developer-token": developerToken,
+      "Content-Type": "application/json",
+      ...(loginId ? { "login-customer-id": loginId } : {}),
+    },
+    body: JSON.stringify({ query }),
+  });
+  if (!res.ok) return [];
+  const data = await res.json() as any;
+  return data[0]?.results ?? [];
+}
+
 async function fetchAccessibleCustomers(accessToken: string, developerToken: string): Promise<any[]> {
   const res = await fetch("https://googleads.googleapis.com/v20/customers:listAccessibleCustomers", {
     headers: {
@@ -72,26 +88,53 @@ async function fetchAccessibleCustomers(accessToken: string, developerToken: str
   }
   const data = await res.json() as any;
   const resourceNames: string[] = data.resourceNames ?? [];
-  const customers = await Promise.all(
-    resourceNames.slice(0, 20).map(async (rn) => {
-      const id = rn.replace("customers/", "");
-      try {
-        const infoRes = await fetch(`https://googleads.googleapis.com/v20/${rn}?fieldMask=id,descriptiveName,currencyCode,timeZone,manager,testAccount`, {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "developer-token": developerToken,
-            "login-customer-id": id,
-          },
-        });
-        if (infoRes.ok) {
-          const info = await infoRes.json() as any;
-          return { id, name: info.descriptiveName ?? `Account ${id}`, currency: info.currencyCode, isManager: info.manager === true, isTest: info.testAccount === true };
-        }
-      } catch {}
-      return { id, name: `Account ${id}`, currency: null, isManager: false, isTest: false };
-    })
-  );
-  return customers;
+  const topLevel = resourceNames.slice(0, 20).map(rn => rn.replace("customers/", ""));
+
+  const results: any[] = [];
+
+  await Promise.all(topLevel.map(async (id) => {
+    // Get this account's own details via GAQL
+    const selfRows = await gaqlSearch(id, accessToken, developerToken,
+      "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.manager, customer.test_account FROM customer LIMIT 1",
+      id
+    );
+    const self = selfRows[0]?.customer;
+    const isManager = self?.manager === true;
+    const name = self?.descriptiveName || null;
+    const currency = self?.currencyCode ?? null;
+    const isTest = self?.testAccount === true;
+
+    if (isManager) {
+      // Fetch sub-accounts (non-manager clients) from this MCC
+      const clientRows = await gaqlSearch(id, accessToken, developerToken,
+        "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.manager, customer_client.test_account, customer_client.level FROM customer_client WHERE customer_client.level > 0 AND customer_client.hidden = false ORDER BY customer_client.level ASC LIMIT 50",
+        id
+      );
+      const children = clientRows.map((r: any) => ({
+        id: String(r.customerClient.id),
+        name: r.customerClient.descriptiveName || `Account ${r.customerClient.id}`,
+        currency: r.customerClient.currencyCode ?? null,
+        isManager: r.customerClient.manager === true,
+        isTest: r.customerClient.testAccount === true,
+        level: r.customerClient.level ?? 1,
+        parentId: id,
+        parentName: name || `MCC ${id}`,
+      }));
+      results.push({
+        id,
+        name: name || `MCC ${id}`,
+        currency,
+        isManager: true,
+        isTest,
+        level: 0,
+        children,
+      });
+    } else {
+      results.push({ id, name: name || `Account ${id}`, currency, isManager: false, isTest, level: 0, children: [] });
+    }
+  }));
+
+  return results;
 }
 
 router.get("/connect", requireSession, (_req, res) => {

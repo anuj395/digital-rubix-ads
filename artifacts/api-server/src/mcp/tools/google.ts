@@ -38,6 +38,81 @@ function noAccount() {
 
 export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
   server.tool(
+    "google_list_accounts",
+    "List all Google Ads accounts (MCC and client accounts) connected to this user, and show which one is currently active. Use this when the user wants to see their accounts or switch between them.",
+    {},
+    async () => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      const meta = (account.metadata as any) ?? {};
+      const accounts: any[] = meta.customerAccounts ?? [];
+      const primaryId = account.googleCustomerId;
+
+      const flatten = (list: any[]): any[] => list.flatMap(a =>
+        a.isManager
+          ? [{ ...a, children: undefined }, ...(a.children ?? []).map((c: any) => ({ ...c, parentName: a.name }))]
+          : [a]
+      );
+      const flat = flatten(accounts);
+
+      const lines = flat.map((a: any) => {
+        const active = a.id === primaryId ? " ← ACTIVE (Claude uses this)" : "";
+        const type = a.isManager ? "[MCC]" : "[Client]";
+        const parent = a.parentName ? ` (under ${a.parentName})` : "";
+        return `${type} ${a.name} | ID: ${a.id}${parent}${active}`;
+      });
+
+      return {
+        content: [{
+          type: "text" as const,
+          text: accounts.length === 0
+            ? "No accounts loaded. Ask the user to click Refresh on the Connections page first."
+            : `Google Ads Accounts:\n\n${lines.join("\n")}\n\nCurrently active: ${primaryId ?? "none selected"}\nTo switch, use the google_switch_account tool with the client account ID.`,
+        }],
+      };
+    }
+  );
+
+  server.tool(
+    "google_switch_account",
+    "Switch the active Google Ads account that Claude uses for all operations. Only client accounts (not MCC manager accounts) can be selected. After switching, all subsequent Google Ads operations will use the new account.",
+    {
+      customerId: z.string().describe("The Google Ads customer/account ID to switch to (digits only or formatted like 123-456-7890)"),
+    },
+    async ({ customerId }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+
+      const cleanId = customerId.replace(/-/g, "");
+
+      // Verify this account exists in the user's accessible accounts
+      const meta = (account.metadata as any) ?? {};
+      const allAccounts: any[] = meta.customerAccounts ?? [];
+      const flatten = (list: any[]): any[] => list.flatMap(a =>
+        a.isManager ? [a, ...(a.children ?? [])] : [a]
+      );
+      const flat = flatten(allAccounts);
+      const found = flat.find((a: any) => a.id === cleanId);
+
+      if (found?.isManager) {
+        return {
+          content: [{ type: "text" as const, text: `Cannot select MCC account "${found.name}" (${cleanId}) as active — MCCs are manager accounts and cannot run campaigns directly. Please select one of its client sub-accounts instead.` }],
+          isError: true,
+        };
+      }
+
+      await db.update(connectedAccounts)
+        .set({ googleCustomerId: cleanId, updatedAt: new Date() })
+        .where(and(eq(connectedAccounts.userId, auth.userId), eq(connectedAccounts.platform, "google_ads")));
+
+      const name = found?.name ?? cleanId;
+      return {
+        content: [{ type: "text" as const, text: `Switched active Google Ads account to "${name}" (ID: ${cleanId}). All subsequent operations will now target this account.` }],
+      };
+    }
+  );
+
+  server.tool(
     "google_list_campaigns",
     "List all Google Ads campaigns for a customer account with performance metrics",
     {
