@@ -21,7 +21,7 @@ const PLATFORMS = [
     color: "bg-yellow-500/10 border-yellow-500/20",
     badgeColor: "bg-yellow-500/20 text-yellow-600",
     connectPath: "/api/oauth/google/connect",
-    tools: ["list campaigns", "pause/enable", "update budget", "get keywords", "performance reports"],
+    tools: ["create campaigns", "list campaigns", "pause/enable", "update budgets", "manage keywords", "ad groups", "performance reports", "search terms", "switch accounts"],
   },
   {
     id: "meta_ads",

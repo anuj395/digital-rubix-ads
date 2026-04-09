@@ -18,7 +18,7 @@ const PLATFORMS = [
     badgeColor: "bg-yellow-100 text-yellow-700",
     connectPath: "/api/oauth/google/connect",
     disconnectPath: "/api/oauth/google/disconnect",
-    tools: ["list campaigns", "pause/enable", "update budget", "get keywords", "performance reports"],
+    tools: ["create campaigns", "list campaigns", "pause/enable", "update budgets", "manage keywords", "ad groups", "performance reports", "search terms", "switch accounts"],
     description: "Search, Shopping, Display, and YouTube advertising.",
   },
   {
@@ -253,7 +253,7 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
             <span className="font-medium text-yellow-800">{activeName ?? formatCustomerId(primaryId)}</span>
             <span className="text-yellow-600 ml-1.5 font-mono text-[10px]">{formatCustomerId(primaryId)}</span>
           </div>
-          <span className="text-yellow-600 text-[10px] shrink-0">active for Claude</span>
+          <span className="text-yellow-600 text-[10px] shrink-0">active for all AI tools</span>
         </div>
       )}
 
