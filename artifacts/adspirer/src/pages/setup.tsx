@@ -12,12 +12,14 @@ const AI_CLIENTS = [
     icon: "🟠",
     transport: "SSE",
     steps: [
-      { title: "Open Claude settings", desc: 'In Claude.ai, click your profile → "Settings" → "Integrations" → "Add MCP server"' },
-      { title: "Enter the server URL", desc: 'Paste your Digital Rubix MCP SSE URL in the "Server URL" field.' },
-      { title: "Add your API key", desc: 'In the "Authentication" section, add a header: Key: Authorization, Value: Bearer YOUR_API_KEY' },
-      { title: "Save and test", desc: 'Click Save. You should see "digital-rubix-mcp" appear in your connected integrations. Try asking Claude: "List my Google Ads campaigns"' },
+      { title: "Open Claude Integrations", desc: 'Go to Claude.ai → click your profile icon → "Settings" → "Integrations" → click "+ Add custom connector" (BETA).' },
+      { title: "Enter name and URL", desc: 'Name: Digital Rubix — Ads Campaigns\nURL: paste your MCP SSE URL below.\nLeave OAuth Client ID and Secret empty — Claude handles login automatically.' },
+      { title: "Click Add, then Connect", desc: 'Click "Add". Claude will show a "Connect" button next to Digital Rubix. Click it — you\'ll be taken to a Digital Rubix login page.' },
+      { title: "Log in with your Digital Rubix account", desc: 'Sign in with your email and password. You\'ll be redirected back to Claude automatically — no API key needed.' },
+      { title: "Start using it", desc: 'Claude is now connected. Try: "List my Google Ads campaigns" or "Show performance for the last 7 days".' },
     ],
     configSnippet: null,
+    note: "Claude uses secure OAuth login — no API key or header setup required. Just enter the URL and log in.",
   },
   {
     id: "claude-code",
@@ -174,6 +176,13 @@ export default function SetupPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            {(client as any).note && (
+              <div className="flex items-start gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs text-blue-800">
+                <span className="text-blue-500 mt-0.5">ℹ️</span>
+                <span>{(client as any).note}</span>
+              </div>
+            )}
+
             <div className="space-y-3">
               {client.steps.map((step, i) => (
                 <div key={i} className="flex gap-3">
@@ -182,7 +191,15 @@ export default function SetupPage() {
                   </div>
                   <div>
                     <p className="text-sm font-medium">{step.title}</p>
-                    <p className="text-sm text-muted-foreground">{step.desc}</p>
+                    {step.desc.includes("\n") ? (
+                      <div className="text-sm text-muted-foreground space-y-0.5">
+                        {step.desc.split("\n").map((line: string, j: number) => (
+                          <p key={j}>{line}</p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">{step.desc}</p>
+                    )}
                   </div>
                 </div>
               ))}
