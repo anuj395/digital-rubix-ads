@@ -9,6 +9,17 @@ import { isAdminUser } from "../middlewares/adminOnly.js";
 const router = Router();
 const SALT_ROUNDS = 12;
 
+function userPayload(user: any, admin: boolean) {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    plan: user.plan,
+    avatarUrl: user.avatarUrl ?? null,
+    isAdmin: admin,
+  };
+}
+
 router.post("/signup", async (req, res) => {
   const { email, password, name } = req.body;
   if (!email || !password) {
@@ -35,10 +46,11 @@ router.post("/signup", async (req, res) => {
     passwordHash,
   }).returning();
 
+  const admin = await isAdminUser(user.id);
   req.session.userId = user.id;
   req.session.save((err) => {
     if (err) { res.status(500).json({ error: "Session error" }); return; }
-    res.json({ user: { id: user.id, email: user.email, name: user.name, plan: user.plan } });
+    res.json({ user: userPayload(user, admin) });
   });
 });
 
@@ -61,10 +73,11 @@ router.post("/signin", async (req, res) => {
     return;
   }
 
+  const admin = await isAdminUser(user.id);
   req.session.userId = user.id;
   req.session.save((err) => {
     if (err) { res.status(500).json({ error: "Session error" }); return; }
-    res.json({ user: { id: user.id, email: user.email, name: user.name, plan: user.plan } });
+    res.json({ user: userPayload(user, admin) });
   });
 });
 
@@ -87,7 +100,7 @@ router.get("/me", async (req, res) => {
     return;
   }
   const admin = await isAdminUser(user.id);
-  res.json({ user: { id: user.id, email: user.email, name: user.name, plan: user.plan, isAdmin: admin } });
+  res.json({ user: userPayload(user, admin) });
 });
 
 export default router;
