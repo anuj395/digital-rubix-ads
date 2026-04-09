@@ -60,19 +60,22 @@ export function formatApiError(platform: string, err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
 
   if (msg.includes("401") || msg.includes("Unauthorized") || msg.includes("invalid_token")) {
-    return `${platform} API authentication failed. The OAuth token may have expired. Please reconnect your ${platform} account in the Digital Rubix dashboard.`;
+    return `${platform} API authentication failed. The OAuth token may have expired. Please reconnect your ${platform} account in the Digital Rubix dashboard.\n\nRaw error: ${msg}`;
   }
-  if (msg.includes("403") || msg.includes("Forbidden") || msg.includes("permission")) {
-    return `${platform} API access denied. Check that your account has the required permissions for this operation.`;
+  if (msg.includes("DEVELOPER_TOKEN_NOT_APPROVED") || msg.includes("developer token")) {
+    return `${platform} API: Developer token not approved for this account type. The Digital Rubix developer token is currently at Basic access level, which only supports test accounts. To run campaigns on live accounts, the token needs Standard access (applied for via Google Ads API Center).\n\nRaw error: ${msg}`;
+  }
+  if (msg.includes("403") || msg.includes("Forbidden") || msg.includes("PERMISSION_DENIED")) {
+    return `${platform} API access denied (403). This can mean: (1) the account lacks permissions for this operation, (2) the developer token access level is insufficient, or (3) the OAuth scope is missing.\n\nRaw error: ${msg}`;
   }
   if (msg.includes("429") || msg.includes("rate limit") || msg.includes("Rate limit")) {
     return `${platform} API rate limit exceeded. Wait a few seconds and try again.`;
   }
   if (msg.includes("404") || msg.includes("not found") || msg.includes("Not Found")) {
-    return `${platform} API: Resource not found. Check that the IDs you provided are correct.`;
+    return `${platform} API: Resource not found. Check that the IDs you provided are correct.\n\nRaw error: ${msg}`;
   }
-  if (msg.includes("400") || msg.includes("Bad Request") || msg.includes("invalid")) {
-    return `${platform} API validation error: ${msg}. Please check the parameters and try again.`;
+  if (msg.includes("400") || msg.includes("Bad Request")) {
+    return `${platform} API validation error. Raw error: ${msg}`;
   }
   if (msg.includes("503") || msg.includes("Service Unavailable") || msg.includes("unavailable")) {
     return `${platform} API is temporarily unavailable. Try again in a moment.`;

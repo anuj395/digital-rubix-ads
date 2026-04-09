@@ -25,8 +25,23 @@ async function callGoogleApi(accessToken: string, path: string, method = "GET", 
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`Google Ads API error ${res.status}: ${err}`);
+      const rawText = await res.text();
+      let detail = rawText;
+      try {
+        const parsed = JSON.parse(rawText);
+        const errors = parsed?.error?.details?.[0]?.errors ?? parsed?.error?.details ?? [];
+        if (errors.length > 0) {
+          const codes = errors.map((e: any) => {
+            const errorCode = e.errorCode ? JSON.stringify(e.errorCode) : "";
+            const msg = e.message ?? "";
+            return `${errorCode}${msg ? ": " + msg : ""}`;
+          }).join("; ");
+          detail = `${parsed?.error?.message ?? ""} [${codes}]`;
+        } else if (parsed?.error?.message) {
+          detail = parsed.error.message;
+        }
+      } catch (_) {}
+      throw new Error(`Google Ads API error ${res.status}: ${detail}`);
     }
     return res.json() as Promise<unknown>;
   }, { maxAttempts: 3, initialDelayMs: 1000 });
