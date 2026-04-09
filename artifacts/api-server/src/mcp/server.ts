@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { Request, Response } from "express";
 import { db } from "@workspace/db";
 import { apiKeys, toolCalls, users } from "@workspace/db";
@@ -163,4 +164,26 @@ export async function handleMcpMessage(req: Request, res: Response) {
   }
 
   await transport.handlePostMessage(req, res, req.body);
+}
+
+// Streamable HTTP transport (used by Claude's connector health checks and newer clients)
+export async function handleMcpPost(req: Request, res: Response) {
+  const auth = await authenticateMcpRequest(req);
+  if (!auth) {
+    const base = getPublicBase();
+    res
+      .status(401)
+      .setHeader(
+        "WWW-Authenticate",
+        `Bearer realm="${base}", resource_metadata="${base}/.well-known/oauth-protected-resource"`
+      )
+      .json({ error: "Unauthorized. Connect via OAuth at " + base + "/authorize or use a Bearer API key." });
+    return;
+  }
+
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const server = createMcpServerForSession(auth);
+  await server.connect(transport);
+  await transport.handleRequest(req, res, req.body);
+  logger.info({ userId: auth.userId }, "MCP Streamable HTTP request handled");
 }

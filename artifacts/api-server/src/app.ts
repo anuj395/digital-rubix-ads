@@ -9,7 +9,7 @@ import fs from "fs";
 import router from "./routes/index.js";
 import oauthServerRouter from "./routes/oauth-server.js";
 import { logger } from "./lib/logger.js";
-import { handleMcpSse, handleMcpMessage } from "./mcp/server.js";
+import { handleMcpSse, handleMcpMessage, handleMcpPost } from "./mcp/server.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -61,6 +61,7 @@ app.use("/api", router);
 app.use("/", oauthServerRouter);
 
 app.get("/mcp/sse", (req, res) => { handleMcpSse(req, res); });
+app.post("/mcp/sse", (req, res) => { handleMcpPost(req, res); });
 app.post("/mcp/message", (req, res) => { handleMcpMessage(req, res); });
 
 if (process.env.NODE_ENV === "production") {

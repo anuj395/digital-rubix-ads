@@ -44,8 +44,10 @@ router.get("/.well-known/oauth-authorization-server", (_req, res) => {
 });
 
 // ── OAuth Protected Resource Metadata (RFC 9728) ────────────────────────────
-// Required by MCP auth spec so clients discover the authorization server
-router.get("/.well-known/oauth-protected-resource", (_req, res) => {
+// Required by MCP auth spec so clients discover the authorization server.
+// Also handles path-specific URLs like /.well-known/oauth-protected-resource/mcp/sse
+// which Claude constructs per RFC 9728 section 2.1 (appending the resource path).
+function oauthProtectedResourceResponse(_req: any, res: any) {
   const base = getBase();
   res.json({
     resource: base,
@@ -53,7 +55,10 @@ router.get("/.well-known/oauth-protected-resource", (_req, res) => {
     bearer_methods_supported: ["header"],
     resource_documentation: `${base}/setup`,
   });
-});
+}
+router.get("/.well-known/oauth-protected-resource", oauthProtectedResourceResponse);
+// Also handle path-specific URLs like /.well-known/oauth-protected-resource/mcp/sse
+router.get(/^\/\.well-known\/oauth-protected-resource\//, oauthProtectedResourceResponse);
 
 // ── GET /authorize ──────────────────────────────────────────────────────────
 router.get("/authorize", async (req, res) => {
