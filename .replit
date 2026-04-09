@@ -46,3 +46,4 @@ externalPort = 3001
 
 [userenv.shared]
 ADMIN_CLERK_IDS = "user_3C6V5Um5N5BQrOljRTDn2vytIf2"
+ADMIN_EMAILS = "chopragaurav93@gmail.com"

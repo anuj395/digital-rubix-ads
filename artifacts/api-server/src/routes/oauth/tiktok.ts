@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { requireAuth, getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { connectedAccounts, users } from "@workspace/db";
+import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
+import { requireSession } from "../../middlewares/sessionAuth.js";
 
 const router = Router();
 
@@ -11,7 +11,7 @@ const TIKTOK_APP_SECRET = process.env.TIKTOK_APP_SECRET ?? "";
 const BASE_URL = process.env.PUBLIC_URL ?? "http://localhost:3000";
 const REDIRECT_URI = `${BASE_URL}/api/oauth/tiktok/callback`;
 
-router.get("/connect", requireAuth(), (_req, res) => {
+router.get("/connect", requireSession, (_req, res) => {
   if (!TIKTOK_APP_ID || !TIKTOK_APP_SECRET) {
     res.status(400).json({ error: "TikTok Ads OAuth credentials are not configured. Add TIKTOK_APP_ID and TIKTOK_APP_SECRET environment variables." });
     return;
@@ -39,16 +39,13 @@ router.get("/callback", async (req, res) => {
 
     const { access_token, advertiser_id, expires_in, scope } = tokenData.data;
 
-    const { userId: clerkUserId } = getAuth(req);
-    if (!clerkUserId) { res.redirect("/dashboard?error=not_authenticated"); return; }
-
-    const [user] = await db.select().from(users).where(eq(users.clerkId, clerkUserId)).limit(1);
-    if (!user) { res.redirect("/dashboard?error=user_not_found"); return; }
+    const userId = req.session?.userId;
+    if (!userId) { res.redirect("/dashboard?error=not_authenticated"); return; }
 
     const expiresAt = expires_in ? new Date(Date.now() + expires_in * 1000) : null;
 
     await db.insert(connectedAccounts).values({
-      userId: user.id, platform: "tiktok_ads",
+      userId, platform: "tiktok_ads",
       accountId: advertiser_id ?? "tiktok_user",
       accountName: `TikTok Advertiser ${advertiser_id}`,
       accessToken: access_token, refreshToken: null,
@@ -65,12 +62,10 @@ router.get("/callback", async (req, res) => {
   }
 });
 
-router.delete("/disconnect", requireAuth(), async (req, res) => {
-  const { userId: clerkUserId } = getAuth(req);
-  if (!clerkUserId) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const [user] = await db.select().from(users).where(eq(users.clerkId, clerkUserId)).limit(1);
-  if (!user) { res.status(404).json({ error: "User not found" }); return; }
-  await db.delete(connectedAccounts).where(and(eq(connectedAccounts.userId, user.id), eq(connectedAccounts.platform, "tiktok_ads")));
+router.delete("/disconnect", requireSession, async (req, res) => {
+  const userId = req.session?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+  await db.delete(connectedAccounts).where(and(eq(connectedAccounts.userId, userId), eq(connectedAccounts.platform, "tiktok_ads")));
   res.json({ success: true });
 });
 

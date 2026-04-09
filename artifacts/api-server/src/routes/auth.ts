@@ -1,0 +1,93 @@
+import { Router } from "express";
+import { hash, compare } from "bcryptjs";
+import { db } from "@workspace/db";
+import { users } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { createId } from "../lib/id.js";
+import { isAdminUser } from "../middlewares/adminOnly.js";
+
+const router = Router();
+const SALT_ROUNDS = 12;
+
+router.post("/signup", async (req, res) => {
+  const { email, password, name } = req.body;
+  if (!email || !password) {
+    res.status(400).json({ error: "Email and password are required" });
+    return;
+  }
+  if (password.length < 8) {
+    res.status(400).json({ error: "Password must be at least 8 characters" });
+    return;
+  }
+
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+  if (existing) {
+    res.status(409).json({ error: "An account with this email already exists" });
+    return;
+  }
+
+  const passwordHash = await hash(password, SALT_ROUNDS);
+  const id = createId();
+  const [user] = await db.insert(users).values({
+    id,
+    email: email.toLowerCase(),
+    name: name ?? null,
+    passwordHash,
+  }).returning();
+
+  req.session.userId = user.id;
+  req.session.save((err) => {
+    if (err) { res.status(500).json({ error: "Session error" }); return; }
+    res.json({ user: { id: user.id, email: user.email, name: user.name, plan: user.plan } });
+  });
+});
+
+router.post("/signin", async (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    res.status(400).json({ error: "Email and password are required" });
+    return;
+  }
+
+  const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+  if (!user || !user.passwordHash) {
+    res.status(401).json({ error: "Invalid email or password" });
+    return;
+  }
+
+  const valid = await compare(password, user.passwordHash);
+  if (!valid) {
+    res.status(401).json({ error: "Invalid email or password" });
+    return;
+  }
+
+  req.session.userId = user.id;
+  req.session.save((err) => {
+    if (err) { res.status(500).json({ error: "Session error" }); return; }
+    res.json({ user: { id: user.id, email: user.email, name: user.name, plan: user.plan } });
+  });
+});
+
+router.post("/signout", (req, res) => {
+  req.session.destroy(() => {
+    res.clearCookie("dr.sid");
+    res.json({ success: true });
+  });
+});
+
+router.get("/me", async (req, res) => {
+  if (!req.session?.userId) {
+    res.json({ user: null });
+    return;
+  }
+  const [user] = await db.select().from(users).where(eq(users.id, req.session.userId)).limit(1);
+  if (!user) {
+    req.session.destroy(() => {});
+    res.json({ user: null });
+    return;
+  }
+  const admin = await isAdminUser(user.id);
+  res.json({ user: { id: user.id, email: user.email, name: user.name, plan: user.plan, isAdmin: admin } });
+});
+
+export default router;

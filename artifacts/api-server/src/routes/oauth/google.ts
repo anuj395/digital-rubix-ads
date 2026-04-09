@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { requireAuth, getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
-import { connectedAccounts, users } from "@workspace/db";
+import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
+import { requireSession } from "../../middlewares/sessionAuth.js";
 
 const router = Router();
 
@@ -18,7 +18,7 @@ const SCOPES = [
   "profile",
 ].join(" ");
 
-router.get("/connect", requireAuth(), (_req, res) => {
+router.get("/connect", requireSession, (_req, res) => {
   if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
     res.status(400).json({ error: "Google Ads OAuth credentials are not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables." });
     return;
@@ -58,14 +58,11 @@ router.get("/callback", async (req, res) => {
     });
     const profile = await profileRes.json() as any;
 
-    const { userId: clerkUserId } = getAuth(req);
-    if (!clerkUserId) { res.redirect("/dashboard?error=not_authenticated"); return; }
-
-    const [user] = await db.select().from(users).where(eq(users.clerkId, clerkUserId)).limit(1);
-    if (!user) { res.redirect("/dashboard?error=user_not_found"); return; }
+    const userId = req.session?.userId;
+    if (!userId) { res.redirect("/dashboard?error=not_authenticated"); return; }
 
     await db.insert(connectedAccounts).values({
-      userId: user.id, platform: "google_ads",
+      userId, platform: "google_ads",
       accountId: profile.id ?? "google_user",
       accountName: profile.name ?? profile.email ?? "Google Ads Account",
       accessToken: tokens.access_token, refreshToken: tokens.refresh_token ?? null,
@@ -82,12 +79,10 @@ router.get("/callback", async (req, res) => {
   }
 });
 
-router.delete("/disconnect", requireAuth(), async (req, res) => {
-  const { userId: clerkUserId } = getAuth(req);
-  if (!clerkUserId) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const [user] = await db.select().from(users).where(eq(users.clerkId, clerkUserId)).limit(1);
-  if (!user) { res.status(404).json({ error: "User not found" }); return; }
-  await db.delete(connectedAccounts).where(and(eq(connectedAccounts.userId, user.id), eq(connectedAccounts.platform, "google_ads")));
+router.delete("/disconnect", requireSession, async (req, res) => {
+  const userId = req.session?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+  await db.delete(connectedAccounts).where(and(eq(connectedAccounts.userId, userId), eq(connectedAccounts.platform, "google_ads")));
   res.json({ success: true });
 });
 

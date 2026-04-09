@@ -1,21 +1,33 @@
-import { requireAuth, getAuth } from "@clerk/express";
 import type { RequestHandler } from "express";
+import { db } from "@workspace/db";
+import { users } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
-const ADMIN_CLERK_IDS = (process.env.ADMIN_CLERK_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
-export function isAdminClerkId(clerkId: string | null | undefined): boolean {
-  if (!clerkId) return false;
-  return ADMIN_CLERK_IDS.includes(clerkId);
+export async function isAdminUser(userId: string | null | undefined): Promise<boolean> {
+  if (!userId) return false;
+  const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!user) return false;
+  return ADMIN_EMAILS.includes(user.email);
 }
 
-export const adminOnly: RequestHandler[] = [
-  requireAuth() as RequestHandler,
-  (req, res, next) => {
-    const { userId } = getAuth(req);
-    if (!isAdminClerkId(userId)) {
-      res.status(403).json({ error: "Forbidden — admin access required" });
-      return;
-    }
-    next();
-  },
-];
+const requireSession: RequestHandler = (req, res, next) => {
+  if (!req.session?.userId) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  next();
+};
+
+const requireAdmin: RequestHandler = async (req, res, next) => {
+  const userId = req.session?.userId;
+  const ok = await isAdminUser(userId);
+  if (!ok) {
+    res.status(403).json({ error: "Forbidden — admin access required" });
+    return;
+  }
+  next();
+};
+
+export const adminOnly: RequestHandler[] = [requireSession, requireAdmin];

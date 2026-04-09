@@ -1,32 +1,29 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { useUser, useClerk } from "@clerk/react";
-import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/context/auth";
 import { LayoutDashboard, Zap, Settings, LogOut, Menu, X, ChevronRight, BookOpen, Shield, CreditCard, Link2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 const NAV_ITEMS = [
-  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Dashboard",   href: "/dashboard", icon: LayoutDashboard },
   { name: "Connections", href: "/dashboard", icon: Link2 },
-  { name: "MCP Setup", href: "/setup", icon: Zap },
-  { name: "Billing", href: "/settings", icon: CreditCard },
-  { name: "Settings", href: "/settings", icon: Settings },
+  { name: "MCP Setup",   href: "/setup",     icon: Zap },
+  { name: "Billing",     href: "/settings",  icon: CreditCard },
+  { name: "Settings",    href: "/settings",  icon: Settings },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
-  const { user } = useUser();
-  const { signOut } = useClerk();
+  const { user, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const isAdmin = user?.isAdmin === true;
 
-  const { data: adminCheck } = useQuery({
-    queryKey: ["admin", "check"],
-    queryFn: () => fetch("/api/admin/check").then((r) => r.json()),
-    staleTime: 5 * 60 * 1000,
-  });
-  const isAdmin = adminCheck?.isAdmin === true;
+  const handleSignOut = async () => {
+    await signOut();
+    window.location.href = "/";
+  };
 
   return (
     <div className="min-h-screen bg-background flex">
@@ -56,7 +53,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               const active = location === item.href || location.startsWith(item.href + "/");
               return (
                 <Link
-                  key={item.href}
+                  key={item.name}
                   href={item.href}
                   onClick={() => setSidebarOpen(false)}
                   className={cn(
@@ -92,27 +89,29 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
           <div className="mt-4 pt-4 border-t">
             <p className="px-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Resources</p>
-            <a
+            <Link
               href="/docs"
               className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-muted"
             >
               <BookOpen className="w-4 h-4" />
               Documentation
-            </a>
+            </Link>
           </div>
         </nav>
 
         <div className="p-4 border-t">
           {user && (
             <div className="flex items-center gap-3 mb-3">
-              <img src={user.imageUrl} alt="" className="w-8 h-8 rounded-full" />
+              <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-semibold text-sm flex-shrink-0">
+                {(user.name ?? user.email).charAt(0).toUpperCase()}
+              </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium truncate">{user.fullName}</p>
-                <p className="text-xs text-muted-foreground truncate">{user.primaryEmailAddress?.emailAddress}</p>
+                <p className="text-sm font-medium truncate">{user.name || "—"}</p>
+                <p className="text-xs text-muted-foreground truncate">{user.email}</p>
               </div>
             </div>
           )}
-          <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground" onClick={() => signOut()}>
+          <Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground" onClick={handleSignOut}>
             <LogOut className="w-4 h-4 mr-2" />
             Sign out
           </Button>

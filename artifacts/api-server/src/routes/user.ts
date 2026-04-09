@@ -1,10 +1,9 @@
 import { Router } from "express";
-import { requireAuth, getAuth } from "@clerk/express";
 import { db } from "@workspace/db";
 import { users, toolCalls, apiKeys } from "@workspace/db";
-import { eq, desc, and, gte, count, sql } from "drizzle-orm";
-import { createId } from "../lib/id.js";
+import { eq, desc, and, gte, count } from "drizzle-orm";
 import { createHash, randomBytes } from "crypto";
+import { requireSession, getSessionUser } from "../middlewares/sessionAuth.js";
 
 const router = Router();
 
@@ -12,30 +11,9 @@ const PLAN_LIMITS: Record<string, number> = {
   free: 15, plus: 150, pro: 600, max: 3000,
 };
 
-export async function ensureUser(clerkUserId: string, email?: string, name?: string) {
-  let [user] = await db.select().from(users).where(eq(users.clerkId, clerkUserId)).limit(1);
-  if (!user) {
-    const id = createId();
-    const inserted = await db.insert(users).values({
-      id, clerkId: clerkUserId, email: email ?? "", name: name ?? null,
-    }).returning();
-    user = inserted[0];
-  }
-  return user;
-}
-
-router.post("/sync", requireAuth(), async (req, res) => {
-  const { userId: clerkUserId } = getAuth(req);
-  if (!clerkUserId) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const { email, name } = req.body;
-  const user = await ensureUser(clerkUserId, email, name);
-  res.json({ user });
-});
-
-router.get("/me", requireAuth(), async (req, res) => {
-  const { userId: clerkUserId } = getAuth(req);
-  if (!clerkUserId) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const user = await ensureUser(clerkUserId);
+router.get("/me", requireSession, async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const limit = PLAN_LIMITS[user.plan] ?? 15;
   const now = new Date();
@@ -68,13 +46,12 @@ router.get("/me", requireAuth(), async (req, res) => {
   });
 });
 
-router.post("/api-keys", requireAuth(), async (req, res) => {
-  const { userId: clerkUserId } = getAuth(req);
-  if (!clerkUserId) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const user = await ensureUser(clerkUserId);
+router.post("/api-keys", requireSession, async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { name } = req.body;
 
-  const rawKey = `asp_${randomBytes(32).toString("hex")}`;
+  const rawKey = `dr_${randomBytes(32).toString("hex")}`;
   const keyHash = createHash("sha256").update(rawKey).digest("hex");
   const keyPrefix = rawKey.slice(0, 10);
 
@@ -82,18 +59,16 @@ router.post("/api-keys", requireAuth(), async (req, res) => {
   res.json({ key: rawKey, prefix: keyPrefix, name: name ?? "Default Key" });
 });
 
-router.delete("/api-keys/:id", requireAuth(), async (req, res) => {
-  const { userId: clerkUserId } = getAuth(req);
-  if (!clerkUserId) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const user = await ensureUser(clerkUserId);
+router.delete("/api-keys/:id", requireSession, async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
   await db.delete(apiKeys).where(and(eq(apiKeys.id, Number(req.params.id)), eq(apiKeys.userId, user.id)));
   res.json({ success: true });
 });
 
-router.get("/usage", requireAuth(), async (req, res) => {
-  const { userId: clerkUserId } = getAuth(req);
-  if (!clerkUserId) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const user = await ensureUser(clerkUserId);
+router.get("/usage", requireSession, async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);

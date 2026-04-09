@@ -1,23 +1,23 @@
 import { Router } from "express";
-import { getAuth, requireAuth } from "@clerk/express";
 import { db } from "@workspace/db";
 import { users, connectedAccounts, apiKeys, toolCalls } from "@workspace/db";
 import { eq, desc, count, gte, and, like, sql } from "drizzle-orm";
-import { adminOnly, isAdminClerkId } from "../middlewares/adminOnly.js";
+import { adminOnly, isAdminUser } from "../middlewares/adminOnly.js";
+import { requireSession } from "../middlewares/sessionAuth.js";
 
 const router = Router();
 
 const PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
 const PLAN_PRICES: Record<string, number> = { free: 0, plus: 29, pro: 99, max: 299 };
 
-router.get("/check", requireAuth(), (req, res) => {
-  const { userId } = getAuth(req);
-  res.json({ isAdmin: isAdminClerkId(userId) });
+router.get("/check", requireSession, async (req, res) => {
+  const userId = req.session?.userId ?? null;
+  const admin = await isAdminUser(userId);
+  res.json({ isAdmin: admin });
 });
 
-router.get("/my-clerk-id", requireAuth(), (req, res) => {
-  const { userId } = getAuth(req);
-  res.json({ clerkId: userId ?? null });
+router.get("/my-user-id", requireSession, (req, res) => {
+  res.json({ userId: req.session?.userId ?? null });
 });
 
 router.get("/stats", ...adminOnly, async (_req, res) => {

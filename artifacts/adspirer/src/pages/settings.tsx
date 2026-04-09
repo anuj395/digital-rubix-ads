@@ -1,9 +1,9 @@
-import { useUser } from "@clerk/react";
+import { useAuth } from "@/context/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ExternalLink, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
 
 const PLAN_LABELS: Record<string, string> = {
   free: "Free — 15 calls/month",
@@ -13,11 +13,11 @@ const PLAN_LABELS: Record<string, string> = {
 };
 
 export default function SettingsPage() {
-  const { user } = useUser();
+  const { user } = useAuth();
 
   const { data } = useQuery({
     queryKey: ["me"],
-    queryFn: () => fetch("/api/user/me").then((r) => r.json()),
+    queryFn: () => fetch("/api/user/me", { credentials: "include" }).then((r) => r.json()),
   });
 
   return (
@@ -31,17 +31,14 @@ export default function SettingsPage() {
         <CardHeader><CardTitle>Profile</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center gap-4">
-            {user?.imageUrl && <img src={user.imageUrl} alt="" className="w-14 h-14 rounded-full" />}
+            <div className="w-14 h-14 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-xl">
+              {(user?.name ?? user?.email ?? "U").charAt(0).toUpperCase()}
+            </div>
             <div>
-              <p className="font-medium text-lg">{user?.fullName}</p>
-              <p className="text-muted-foreground text-sm">{user?.primaryEmailAddress?.emailAddress}</p>
+              <p className="font-medium text-lg">{user?.name || "—"}</p>
+              <p className="text-muted-foreground text-sm">{user?.email}</p>
             </div>
           </div>
-          <a href="https://accounts.clerk.dev/user" target="_blank" rel="noopener noreferrer">
-            <Button variant="outline" size="sm">
-              Manage account <ExternalLink className="w-3 h-3 ml-2" />
-            </Button>
-          </a>
         </CardContent>
       </Card>
 
@@ -50,7 +47,7 @@ export default function SettingsPage() {
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-medium">{PLAN_LABELS[data?.user?.plan ?? "free"] ?? "Free"}</p>
+              <p className="font-medium">{PLAN_LABELS[data?.user?.plan ?? user?.plan ?? "free"] ?? "Free"}</p>
               <p className="text-muted-foreground text-sm">
                 {data?.usage?.used ?? 0} of {data?.usage?.limit ?? 15} tool calls used this month
               </p>

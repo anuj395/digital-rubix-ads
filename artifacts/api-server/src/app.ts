@@ -1,8 +1,7 @@
 import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
-import { clerkMiddleware } from "@clerk/express";
-import { CLERK_PROXY_PATH, clerkProxyMiddleware } from "./middlewares/clerkProxyMiddleware.js";
+import session from "express-session";
 import router from "./routes/index.js";
 import { logger } from "./lib/logger.js";
 import { handleMcpSse, handleMcpMessage } from "./mcp/server.js";
@@ -23,11 +22,21 @@ app.use(
   }),
 );
 
-app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({ credentials: true, origin: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(clerkMiddleware());
+app.use(session({
+  name: "dr.sid",
+  secret: process.env.SESSION_SECRET ?? "changeme-please-set-SESSION_SECRET",
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  },
+}));
 
 app.use("/api", router);
 
