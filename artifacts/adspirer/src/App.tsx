@@ -19,6 +19,7 @@ import PrivacyPage from "@/pages/privacy";
 import TermsPage from "@/pages/terms";
 import SignInPage from "@/pages/sign-in";
 import SignUpPage from "@/pages/sign-up";
+import PromptsPage from "@/pages/prompts";
 import { Layout } from "@/components/layout";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -111,6 +112,9 @@ function AppRoutes() {
       </Route>
       <Route path="/admin">
         {() => <ProtectedRoute component={AdminPage} />}
+      </Route>
+      <Route path="/prompts">
+        {() => <ProtectedRoute component={PromptsPage} />}
       </Route>
       <Route>
         <div className="flex h-screen items-center justify-center">

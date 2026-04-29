@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/context/auth";
-import { LayoutDashboard, Zap, Settings, LogOut, Menu, X, ChevronRight, BookOpen, Shield, CreditCard, Link2, Users, DollarSign, Globe, Bell, Activity, Server, Key } from "lucide-react";
+import { LayoutDashboard, Zap, Settings, LogOut, Menu, X, ChevronRight, BookOpen, Shield, CreditCard, Link2, Users, DollarSign, Globe, Bell, Activity, Server, Key, MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 const NAV_ITEMS = [
   { name: "Dashboard",   href: "/dashboard",    icon: LayoutDashboard },
   { name: "Connections", href: "/connections",  icon: Link2 },
+  { name: "Prompts",     href: "/prompts",      icon: MessageSquare },
   { name: "MCP Setup",   href: "/setup",        icon: Zap },
   { name: "Billing",     href: "/billing",      icon: CreditCard },
   { name: "Settings",    href: "/settings",     icon: Settings },
