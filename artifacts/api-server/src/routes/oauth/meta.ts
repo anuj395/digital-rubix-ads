@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { requireSession } from "../../middlewares/sessionAuth.js";
+import { logger } from "../../lib/logger.js";
 
 const router = Router();
 
@@ -17,13 +18,14 @@ function getCreds() {
   };
 }
 
-router.get("/connect", requireSession, (_req, res) => {
+router.get("/connect", requireSession, (req, res) => {
   const { appId, appSecret, redirectUri } = getCreds();
   if (!appId || !appSecret) {
     res.status(400).json({ error: "Meta Ads OAuth credentials are not configured. Add META_APP_ID and META_APP_SECRET in Admin → Integrations." });
     return;
   }
-  const state = crypto.randomUUID();
+  const userId = req.session?.userId ?? "";
+  const state = `${crypto.randomUUID()}:${userId}`;
   const url = new URL("https://www.facebook.com/v25.0/dialog/oauth");
   url.searchParams.set("client_id", appId);
   url.searchParams.set("redirect_uri", redirectUri);
@@ -34,28 +36,43 @@ router.get("/connect", requireSession, (_req, res) => {
 });
 
 router.get("/callback", async (req, res) => {
-  const { code, error } = req.query as Record<string, string>;
-  if (error) { res.redirect("/connections?error=meta_oauth_denied"); return; }
+  const { code, error, state } = req.query as Record<string, string>;
+  if (error) {
+    logger.warn({ error }, "Meta OAuth denied by user");
+    res.redirect("/connections?error=meta_oauth_denied");
+    return;
+  }
 
   const { appId, appSecret, redirectUri } = getCreds();
   try {
+    // Exchange code for short-lived token
     const tokenRes = await fetch(
       `https://graph.facebook.com/v25.0/oauth/access_token?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${appSecret}&code=${code}`
     );
     const tokens = await tokenRes.json() as any;
-    if (!tokens.access_token) throw new Error("No access token");
+    if (tokens.error) throw new Error(`Token exchange failed: ${JSON.stringify(tokens.error)}`);
+    if (!tokens.access_token) throw new Error("No access_token in token response");
 
+    // Exchange for long-lived token (60 days)
     const longLivedRes = await fetch(
       `https://graph.facebook.com/v25.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${tokens.access_token}`
     );
     const longLived = await longLivedRes.json() as any;
     const accessToken = longLived.access_token ?? tokens.access_token;
 
+    // Fetch user profile
     const profileRes = await fetch(`https://graph.facebook.com/v25.0/me?fields=id,name,email&access_token=${accessToken}`);
     const profile = await profileRes.json() as any;
+    if (profile.error) throw new Error(`Profile fetch failed: ${JSON.stringify(profile.error)}`);
+    if (!profile.id) throw new Error(`No profile.id returned — profile: ${JSON.stringify(profile)}`);
 
-    const userId = req.session?.userId;
-    if (!userId) { res.redirect("/connections?error=not_authenticated"); return; }
+    // Resolve userId: from session first, then from state param fallback
+    const userId = req.session?.userId ?? state?.split(":")?.[1] ?? null;
+    if (!userId) {
+      logger.error({ state }, "Meta OAuth callback: no userId in session or state");
+      res.redirect("/connections?error=not_authenticated");
+      return;
+    }
 
     const expiresAt = longLived.expires_in ? new Date(Date.now() + longLived.expires_in * 1000) : null;
 
@@ -69,8 +86,10 @@ router.get("/callback", async (req, res) => {
       set: { accessToken, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
+    logger.info({ userId, metaUserId: profile.id }, "Meta Ads account connected");
     res.redirect("/connections?connected=meta_ads");
   } catch (e: any) {
+    logger.error({ err: e?.message ?? String(e) }, "Meta OAuth callback failed");
     res.redirect("/connections?error=meta_oauth_failed");
   }
 });
