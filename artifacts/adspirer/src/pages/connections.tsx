@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -545,6 +545,38 @@ function PlatformCard({ platform, isConnected, account, onConnect, onDisconnect,
 export default function ConnectionsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get("error");
+    const detail = params.get("detail");
+    const connected = params.get("connected");
+
+    if (connected) {
+      const names: Record<string, string> = {
+        google_ads: "Google Ads", meta_ads: "Meta Ads",
+        linkedin_ads: "LinkedIn Ads", tiktok_ads: "TikTok Ads",
+      };
+      toast({ title: `${names[connected] ?? connected} connected`, description: "Your account is now linked." });
+      window.history.replaceState({}, "", "/connections");
+    } else if (error) {
+      const messages: Record<string, string> = {
+        meta_oauth_failed: "Meta Ads connection failed",
+        meta_oauth_denied: "Meta Ads access was denied",
+        google_oauth_failed: "Google Ads connection failed",
+        linkedin_oauth_failed: "LinkedIn Ads connection failed",
+        tiktok_oauth_failed: "TikTok Ads connection failed",
+        not_authenticated: "You were logged out — please sign in again",
+      };
+      toast({
+        title: messages[error] ?? "Connection failed",
+        description: detail ? decodeURIComponent(detail) : "Please try again or contact support.",
+        variant: "destructive",
+        duration: 15000,
+      });
+      window.history.replaceState({}, "", "/connections");
+    }
+  }, []);
 
   const { data, isLoading } = useQuery({
     queryKey: ["me"],

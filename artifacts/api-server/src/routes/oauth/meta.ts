@@ -8,6 +8,7 @@ import { logger } from "../../lib/logger.js";
 const router = Router();
 
 const SCOPES = "ads_management,ads_read,business_management";
+const GRAPH_VERSION = "v21.0";
 
 function getCreds() {
   const base = (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
@@ -26,7 +27,7 @@ router.get("/connect", requireSession, (req, res) => {
   }
   const userId = req.session?.userId ?? "";
   const state = `${crypto.randomUUID()}:${userId}`;
-  const url = new URL("https://www.facebook.com/v25.0/dialog/oauth");
+  const url = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`);
   url.searchParams.set("client_id", appId);
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("scope", SCOPES);
@@ -36,34 +37,40 @@ router.get("/connect", requireSession, (req, res) => {
 });
 
 router.get("/callback", async (req, res) => {
-  const { code, error, state } = req.query as Record<string, string>;
+  const { code, error, error_description, state } = req.query as Record<string, string>;
+
   if (error) {
-    logger.warn({ error }, "Meta OAuth denied by user");
-    res.redirect("/connections?error=meta_oauth_denied");
+    logger.warn({ error, error_description }, "Meta OAuth denied by user");
+    const detail = encodeURIComponent(error_description ?? error ?? "Access denied");
+    res.redirect(`/connections?error=meta_oauth_denied&detail=${detail}`);
     return;
   }
 
   const { appId, appSecret, redirectUri } = getCreds();
   try {
+    logger.info({ redirectUri, appId: appId.slice(0, 6) + "***" }, "Meta OAuth: exchanging code for token");
+
     // Exchange code for short-lived token
     const tokenRes = await fetch(
-      `https://graph.facebook.com/v25.0/oauth/access_token?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${appSecret}&code=${code}`
+      `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${appSecret}&code=${code}`
     );
     const tokens = await tokenRes.json() as any;
-    if (tokens.error) throw new Error(`Token exchange failed: ${JSON.stringify(tokens.error)}`);
+    if (tokens.error) {
+      throw new Error(`Token exchange failed: ${tokens.error.message ?? JSON.stringify(tokens.error)}`);
+    }
     if (!tokens.access_token) throw new Error("No access_token in token response");
 
     // Exchange for long-lived token (60 days)
     const longLivedRes = await fetch(
-      `https://graph.facebook.com/v25.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${tokens.access_token}`
+      `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${tokens.access_token}`
     );
     const longLived = await longLivedRes.json() as any;
     const accessToken = longLived.access_token ?? tokens.access_token;
 
     // Fetch user profile
-    const profileRes = await fetch(`https://graph.facebook.com/v25.0/me?fields=id,name,email&access_token=${accessToken}`);
+    const profileRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me?fields=id,name,email&access_token=${accessToken}`);
     const profile = await profileRes.json() as any;
-    if (profile.error) throw new Error(`Profile fetch failed: ${JSON.stringify(profile.error)}`);
+    if (profile.error) throw new Error(`Profile fetch failed: ${profile.error.message ?? JSON.stringify(profile.error)}`);
     if (!profile.id) throw new Error(`No profile.id returned — profile: ${JSON.stringify(profile)}`);
 
     // Resolve userId: from session first, then from state param fallback
@@ -86,11 +93,13 @@ router.get("/callback", async (req, res) => {
       set: { accessToken, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
-    logger.info({ userId, metaUserId: profile.id }, "Meta Ads account connected");
+    logger.info({ userId, metaUserId: profile.id }, "Meta Ads account connected successfully");
     res.redirect("/connections?connected=meta_ads");
   } catch (e: any) {
-    logger.error({ err: e?.message ?? String(e) }, "Meta OAuth callback failed");
-    res.redirect("/connections?error=meta_oauth_failed");
+    const errMsg = e?.message ?? String(e);
+    logger.error({ err: errMsg, redirectUri, appId: appId.slice(0, 6) + "***" }, "Meta OAuth callback failed");
+    const safeDetail = encodeURIComponent(errMsg.replace(/['"]/g, "").substring(0, 300));
+    res.redirect(`/connections?error=meta_oauth_failed&detail=${safeDetail}`);
   }
 });
 
