@@ -81,6 +81,31 @@ router.post("/signin", async (req, res) => {
   });
 });
 
+router.patch("/change-password", async (req, res) => {
+  if (!req.session?.userId) { res.status(401).json({ error: "Not authenticated" }); return; }
+  const { currentPassword, newPassword } = req.body;
+  if (!currentPassword || !newPassword) {
+    res.status(400).json({ error: "Current password and new password are required" }); return;
+  }
+  if (newPassword.length < 8) {
+    res.status(400).json({ error: "New password must be at least 8 characters" }); return;
+  }
+
+  const [user] = await db.select().from(users).where(eq(users.id, req.session.userId)).limit(1);
+  if (!user || !user.passwordHash) {
+    res.status(404).json({ error: "User not found" }); return;
+  }
+
+  const valid = await compare(currentPassword, user.passwordHash);
+  if (!valid) {
+    res.status(401).json({ error: "Current password is incorrect" }); return;
+  }
+
+  const passwordHash = await hash(newPassword, SALT_ROUNDS);
+  await db.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, user.id));
+  res.json({ success: true });
+});
+
 router.post("/signout", (req, res) => {
   req.session.destroy(() => {
     res.clearCookie("dr.sid");

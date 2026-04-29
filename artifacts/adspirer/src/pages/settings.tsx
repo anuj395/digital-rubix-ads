@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
-import { Zap, User, Shield, CreditCard, CheckCircle2 } from "lucide-react";
+import { Zap, User, Shield, CreditCard, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
@@ -31,6 +31,12 @@ export default function SettingsPage() {
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [pwCurrent, setPwCurrent] = useState("");
+  const [pwNew, setPwNew] = useState("");
+  const [pwConfirm, setPwConfirm] = useState("");
+  const [showPwCurrent, setShowPwCurrent] = useState(false);
+  const [showPwNew, setShowPwNew] = useState(false);
 
   const updateProfileMutation = useMutation({
     mutationFn: (name: string) =>
@@ -51,6 +57,32 @@ export default function SettingsPage() {
       }
     },
   });
+
+  const changePasswordMutation = useMutation({
+    mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
+      fetch("/api/auth/change-password", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ currentPassword, newPassword }),
+      }).then((r) => r.json()),
+    onSuccess: (result) => {
+      if (result.error) {
+        toast({ title: result.error, variant: "destructive" });
+      } else {
+        toast({ title: "Password changed successfully" });
+        setShowPasswordForm(false);
+        setPwCurrent(""); setPwNew(""); setPwConfirm("");
+      }
+    },
+    onError: () => toast({ title: "Failed to change password", variant: "destructive" }),
+  });
+
+  const handleChangePassword = () => {
+    if (pwNew !== pwConfirm) { toast({ title: "New passwords don't match", variant: "destructive" }); return; }
+    if (pwNew.length < 8) { toast({ title: "Password must be at least 8 characters", variant: "destructive" }); return; }
+    changePasswordMutation.mutate({ currentPassword: pwCurrent, newPassword: pwNew });
+  };
 
   const plan = data?.user?.plan ?? user?.plan ?? "free";
   const planInfo = PLAN_LABELS[plan] ?? PLAN_LABELS.free;
@@ -185,12 +217,64 @@ export default function SettingsPage() {
           <CardTitle className="text-base">Security</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-medium text-sm">Password</p>
-              <p className="text-xs text-muted-foreground">Change your account password</p>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-medium text-sm">Password</p>
+                <p className="text-xs text-muted-foreground">Change your account password</p>
+              </div>
+              <Button size="sm" variant="outline" className="text-xs" onClick={() => { setShowPasswordForm((v) => !v); setPwCurrent(""); setPwNew(""); setPwConfirm(""); }}>
+                {showPasswordForm ? "Cancel" : "Change Password"}
+              </Button>
             </div>
-            <Button size="sm" variant="outline" disabled className="text-xs">Coming soon</Button>
+            {showPasswordForm && (
+              <div className="space-y-3 pt-1 border-t">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Current password</Label>
+                  <div className="relative">
+                    <Input
+                      type={showPwCurrent ? "text" : "password"}
+                      value={pwCurrent}
+                      onChange={(e) => setPwCurrent(e.target.value)}
+                      placeholder="Your current password"
+                      className="pr-9 text-sm"
+                    />
+                    <button type="button" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPwCurrent((v) => !v)}>
+                      {showPwCurrent ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">New password</Label>
+                  <div className="relative">
+                    <Input
+                      type={showPwNew ? "text" : "password"}
+                      value={pwNew}
+                      onChange={(e) => setPwNew(e.target.value)}
+                      placeholder="At least 8 characters"
+                      className="pr-9 text-sm"
+                    />
+                    <button type="button" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPwNew((v) => !v)}>
+                      {showPwNew ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Confirm new password</Label>
+                  <Input
+                    type="password"
+                    value={pwConfirm}
+                    onChange={(e) => setPwConfirm(e.target.value)}
+                    placeholder="Repeat new password"
+                    className="text-sm"
+                    onKeyDown={(e) => { if (e.key === "Enter") handleChangePassword(); }}
+                  />
+                </div>
+                <Button size="sm" className="w-full" onClick={handleChangePassword} disabled={changePasswordMutation.isPending || !pwCurrent || !pwNew || !pwConfirm}>
+                  {changePasswordMutation.isPending ? "Updating…" : "Update Password"}
+                </Button>
+              </div>
+            )}
           </div>
           <div className="flex items-center justify-between pt-2 border-t">
             <div>

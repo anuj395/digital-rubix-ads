@@ -154,6 +154,18 @@ router.patch("/users/:id/reset-calls", ...adminOnly, async (req, res) => {
   res.json({ success: true });
 });
 
+router.patch("/users/:id/password", ...adminOnly, async (req, res) => {
+  const { newPassword } = req.body;
+  if (!newPassword || newPassword.length < 8) {
+    res.status(400).json({ error: "Password must be at least 8 characters" }); return;
+  }
+  const userId = String(req.params.id);
+  const { hash } = await import("bcryptjs");
+  const passwordHash = await hash(newPassword, 12);
+  await db.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, userId));
+  res.json({ success: true });
+});
+
 router.delete("/users/:id", ...adminOnly, async (req, res) => {
   const userId = String(req.params.id);
   await db.delete(toolCalls).where(eq(toolCalls.userId, userId));

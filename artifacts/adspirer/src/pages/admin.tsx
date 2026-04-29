@@ -9,6 +9,9 @@ import {
   AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
+} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -203,6 +206,22 @@ function UsersTab() {
   const [offset, setOffset] = useState(0);
   const limit = 20;
   const [confirmDeleteUser, setConfirmDeleteUser] = useState<{ id: string; email: string } | null>(null);
+  const [setPasswordUser, setSetPasswordUser] = useState<{ id: string; email: string } | null>(null);
+  const [newPasswordValue, setNewPasswordValue] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
+  const setPasswordMutation = useMutation({
+    mutationFn: ({ id, newPassword }: { id: string; newPassword: string }) =>
+      apiFetch(`/api/admin/users/${id}/password`, {
+        method: "PATCH",
+        body: JSON.stringify({ newPassword }),
+      }).then((r) => r.json()),
+    onSuccess: (result) => {
+      if (result.error) { toast({ title: result.error, variant: "destructive" }); }
+      else { toast({ title: "Password updated" }); setSetPasswordUser(null); setNewPasswordValue(""); }
+    },
+    onError: () => toast({ title: "Failed to update password", variant: "destructive" }),
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "users", search, offset],
@@ -300,6 +319,14 @@ function UsersTab() {
                     </Button>
                     <Button
                       size="sm" variant="ghost"
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                      title="Set password"
+                      onClick={() => { setSetPasswordUser({ id: u.id, email: u.email }); setNewPasswordValue(""); setShowNewPassword(false); }}
+                    >
+                      <Key className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button
+                      size="sm" variant="ghost"
                       className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
                       onClick={() => setConfirmDeleteUser({ id: u.id, email: u.email })}
                     >
@@ -326,6 +353,42 @@ function UsersTab() {
           </div>
         </div>
       )}
+
+      <Dialog open={!!setPasswordUser} onOpenChange={(open) => { if (!open) { setSetPasswordUser(null); setNewPasswordValue(""); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Set password</DialogTitle>
+            <DialogDescription className="truncate">
+              {setPasswordUser?.email}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="relative">
+              <Input
+                type={showNewPassword ? "text" : "password"}
+                value={newPasswordValue}
+                onChange={(e) => setNewPasswordValue(e.target.value)}
+                placeholder="New password (min 8 characters)"
+                className="pr-9"
+                onKeyDown={(e) => { if (e.key === "Enter" && newPasswordValue.length >= 8) setPasswordMutation.mutate({ id: setPasswordUser!.id, newPassword: newPasswordValue }); }}
+              />
+              <button type="button" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowNewPassword((v) => !v)}>
+                {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => { setSetPasswordUser(null); setNewPasswordValue(""); }}>Cancel</Button>
+            <Button
+              size="sm"
+              disabled={newPasswordValue.length < 8 || setPasswordMutation.isPending}
+              onClick={() => setPasswordMutation.mutate({ id: setPasswordUser!.id, newPassword: newPasswordValue })}
+            >
+              {setPasswordMutation.isPending ? "Saving…" : "Set Password"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!confirmDeleteUser} onOpenChange={(open) => { if (!open) setConfirmDeleteUser(null); }}>
         <AlertDialogContent>
