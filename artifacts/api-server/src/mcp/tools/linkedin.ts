@@ -522,4 +522,149 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "linkedin_enable_campaign",
+    "Resume (enable) a paused LinkedIn Ads campaign.",
+    {
+      accountId: z.string().describe("LinkedIn Ads account ID (numeric)"),
+      campaignId: z.string().describe("Campaign ID to enable"),
+    },
+    async ({ accountId, campaignId }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        await callLinkedInApi(account.accessToken, `adCampaigns/${campaignId}?account=urn:li:sponsoredAccount:${accountId}`, "PATCH", { patch: { $set: { status: "ACTIVE" } } });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, status: "ACTIVE", message: `Campaign ${campaignId} enabled.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_analyze_wasted_spend",
+    "Find LinkedIn Ads campaigns with high spend but low or zero conversions. Returns actionable recommendations to reduce wasted budget.",
+    {
+      accountId: z.string().describe("LinkedIn Ads account ID (numeric)"),
+      startDate: z.string().describe("Start date YYYY-MM-DD"),
+      endDate: z.string().describe("End date YYYY-MM-DD"),
+      minSpendUsd: z.number().optional().describe("Minimum spend to flag as wasted (default 20 USD)"),
+    },
+    async ({ accountId, startDate, endDate, minSpendUsd = 20 }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const [sy, sm, sd] = startDate.split("-").map(Number);
+        const [ey, em, ed] = endDate.split("-").map(Number);
+        const campaignsData = await callLinkedInApi(account.accessToken, `adCampaigns?q=search&search.account.values[0]=urn:li:sponsoredAccount:${accountId}&search.status.values[0]=ACTIVE&fields=id,name,status,dailyBudget`);
+        const campaigns = campaignsData.elements ?? [];
+        const analyticsUrl = `adAnalytics?q=analytics&pivot=CAMPAIGN&dateRange.start.year=${sy}&dateRange.start.month=${sm}&dateRange.start.day=${sd}&dateRange.end.year=${ey}&dateRange.end.month=${em}&dateRange.end.day=${ed}&timeGranularity=ALL&accounts[0]=urn:li:sponsoredAccount:${accountId}&fields=impressions,clicks,costInUsd,externalWebsiteConversions,pivotValues&count=50`;
+        const analyticsData = await callLinkedInApi(account.accessToken, analyticsUrl);
+        const byId: Record<string, any> = {};
+        for (const e of (analyticsData.elements ?? [])) {
+          const id = e.pivotValues?.[0]?.replace("urn:li:sponsoredCampaign:", "");
+          if (id) byId[id] = e;
+        }
+        const analysis = campaigns.map((c: any) => {
+          const metrics = byId[c.id] ?? {};
+          const spend = parseFloat(metrics.costInUsd ?? "0");
+          const conversions = parseInt(metrics.externalWebsiteConversions ?? "0");
+          const clicks = parseInt(metrics.clicks ?? "0");
+          const impressions = parseInt(metrics.impressions ?? "0");
+          const ctr = impressions > 0 ? ((clicks / impressions) * 100).toFixed(2) + "%" : "0%";
+          const cpa = conversions > 0 ? (spend / conversions).toFixed(2) : null;
+          let recommendation = "✅ Performing";
+          if (spend >= minSpendUsd && conversions === 0) recommendation = "⛔ PAUSE — high spend, zero conversions";
+          else if (spend >= minSpendUsd && conversions < 2) recommendation = "⚠️ Review — low conversions for spend";
+          return { campaign_id: c.id, campaign_name: c.name, status: c.status, spend, impressions, clicks, ctr, conversions, cpa, recommendation };
+        }).filter((c: any) => c.spend > 0).sort((a: any, b: any) => b.spend - a.spend);
+        const wasted = analysis.filter((c: any) => c.recommendation.includes("⛔")).reduce((s: number, c: any) => s + c.spend, 0);
+        const atRisk = analysis.filter((c: any) => c.recommendation.includes("⚠️")).reduce((s: number, c: any) => s + c.spend, 0);
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              analysis_period: `${startDate} to ${endDate}`,
+              wasted_spend_usd: wasted.toFixed(2),
+              at_risk_spend_usd: atRisk.toFixed(2),
+              pause_immediately: analysis.filter((c: any) => c.recommendation.includes("⛔")),
+              review_needed: analysis.filter((c: any) => c.recommendation.includes("⚠️")),
+              performing_well: analysis.filter((c: any) => c.recommendation.includes("✅")),
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_detect_creative_fatigue",
+    "Detect creative fatigue in LinkedIn Ads by comparing CTR trends across time periods. Identifies creatives with declining performance that need refreshing.",
+    {
+      accountId: z.string().describe("LinkedIn Ads account ID (numeric)"),
+      campaignId: z.string().describe("Campaign ID to analyze"),
+    },
+    async ({ accountId, campaignId }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const now = new Date();
+        const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        const p1End = new Date(now); const p1Start = new Date(now);
+        p1Start.setDate(p1Start.getDate() - 14); p1End.setDate(p1End.getDate() - 1);
+        const p2End = new Date(now); const p2Start = new Date(now);
+        p2Start.setDate(p2Start.getDate() - 28); p2End.setDate(p2End.getDate() - 15);
+        const [y1s, m1s, d1s] = fmt(p1Start).split("-").map(Number);
+        const [y1e, m1e, d1e] = fmt(p1End).split("-").map(Number);
+        const [y2s, m2s, d2s] = fmt(p2Start).split("-").map(Number);
+        const [y2e, m2e, d2e] = fmt(p2End).split("-").map(Number);
+        const fetchPeriod = async (ys: number, ms: number, ds: number, ye: number, me: number, de: number) => {
+          const url = `adAnalytics?q=analytics&pivot=CREATIVE&dateRange.start.year=${ys}&dateRange.start.month=${ms}&dateRange.start.day=${ds}&dateRange.end.year=${ye}&dateRange.end.month=${me}&dateRange.end.day=${de}&timeGranularity=ALL&campaigns[0]=urn:li:sponsoredCampaign:${campaignId}&fields=impressions,clicks,costInLocalCurrency,pivotValues`;
+          const data = await callLinkedInApi(account.accessToken, url);
+          return data.elements ?? [];
+        };
+        const [recent, previous] = await Promise.all([
+          fetchPeriod(y1s, m1s, d1s, y1e, m1e, d1e),
+          fetchPeriod(y2s, m2s, d2s, y2e, m2e, d2e),
+        ]);
+        const prevMap: Record<string, any> = {};
+        for (const e of previous) {
+          const id = e.pivotValues?.[0];
+          if (id) prevMap[id] = e;
+        }
+        const results = recent.map((e: any) => {
+          const id = e.pivotValues?.[0];
+          const prev = prevMap[id];
+          const ctrNow = e.impressions > 0 ? (e.clicks / e.impressions) * 100 : 0;
+          const ctrPrev = prev?.impressions > 0 ? (prev.clicks / prev.impressions) * 100 : 0;
+          const ctrDrop = ctrPrev > 0 ? ((ctrPrev - ctrNow) / ctrPrev) * 100 : 0;
+          const fatigueStatus = ctrDrop > 30 ? "🔴 High fatigue — refresh creative" : ctrDrop > 15 ? "🟡 Moderate — monitor" : "🟢 Healthy";
+          return {
+            creative_urn: id,
+            recent_ctr: ctrNow.toFixed(3) + "%",
+            previous_ctr: ctrPrev.toFixed(3) + "%",
+            ctr_drop: ctrDrop.toFixed(1) + "%",
+            recent_spend: e.costInLocalCurrency,
+            fatigue_status: fatigueStatus,
+          };
+        });
+        const fatigued = results.filter((r: any) => r.fatigue_status.includes("High"));
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              campaign_id: campaignId,
+              creatives_analyzed: results.length,
+              high_fatigue: fatigued.length,
+              recommendation: fatigued.length > 0 ? `${fatigued.length} creative(s) showing high fatigue — refresh ad copy and images` : "No significant creative fatigue detected",
+              creatives: results,
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
 }

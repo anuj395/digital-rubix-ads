@@ -770,4 +770,102 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "meta_get_audience_insights",
+    "Get audience demographic breakdown for a Meta Ads account — performance split by age, gender, region, or country. Use this to understand which audiences are converting and where to focus targeting.",
+    {
+      accountId: z.string().describe("Meta Ads account ID (act_XXXXXXXXX format)"),
+      campaignId: z.string().optional().describe("Filter to a specific campaign ID"),
+      breakdown: z.enum(["age", "gender", "region", "country", "publisher_platform"]).optional().describe("Demographic dimension to break down by (default: age)"),
+      lookbackDays: z.number().optional().describe("Days to analyze (default 30)"),
+    },
+    async ({ accountId, campaignId, breakdown = "age", lookbackDays = 30 }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const since = new Date(Date.now() - lookbackDays * 86400000).toISOString().slice(0, 10);
+        const until = new Date().toISOString().slice(0, 10);
+        const params: Record<string, string> = {
+          fields: "impressions,clicks,spend,actions,cost_per_action_type",
+          time_range: JSON.stringify({ since, until }),
+          breakdowns: breakdown,
+          level: campaignId ? "adset" : "account",
+          limit: "50",
+        };
+        if (campaignId) params.filtering = JSON.stringify([{ field: "campaign.id", operator: "EQUAL", value: campaignId }]);
+        const data = await callMetaApi(account.accessToken, `${accountId}/insights`, params);
+        const segments = (data.data ?? []).map((item: any) => {
+          const conversions = (item.actions ?? []).find((a: any) => ["purchase", "lead", "complete_registration", "offsite_conversion"].includes(a.action_type))?.value ?? 0;
+          const spend = parseFloat(item.spend ?? "0");
+          const cpa = conversions > 0 ? (spend / parseInt(conversions)).toFixed(2) : null;
+          return {
+            [breakdown]: item[breakdown],
+            impressions: item.impressions,
+            clicks: item.clicks,
+            ctr: item.clicks && item.impressions ? ((parseInt(item.clicks) / parseInt(item.impressions)) * 100).toFixed(2) + "%" : "0%",
+            spend,
+            conversions: parseInt(conversions),
+            cpa,
+            efficiency: !cpa ? "No conversions" : parseFloat(cpa) < 30 ? "🟢 Excellent" : parseFloat(cpa) < 80 ? "🟡 Average" : "🔴 High CPA",
+          };
+        }).sort((a: any, b: any) => b.spend - a.spend);
+        const totalSpend = segments.reduce((s: number, a: any) => s + a.spend, 0);
+        const withShare = segments.map((s: any) => ({ ...s, spend_share: totalSpend > 0 ? ((s.spend / totalSpend) * 100).toFixed(1) + "%" : "0%" }));
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              breakdown_dimension: breakdown,
+              period: `Last ${lookbackDays} days`,
+              total_spend: totalSpend.toFixed(2),
+              segments: withShare,
+              top_segment: withShare[0]?.[breakdown] ?? "N/A",
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_ads",
+    "List all ads in a Meta Ads account, campaign, or ad set. Shows ad name, status, creative type, and performance metrics.",
+    {
+      accountId: z.string().describe("Meta Ads account ID (act_XXXXXXXXX format)"),
+      campaignId: z.string().optional().describe("Filter to a specific campaign"),
+      adSetId: z.string().optional().describe("Filter to a specific ad set"),
+      status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED"]).optional(),
+    },
+    async ({ accountId, campaignId, adSetId, status }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const endpoint = adSetId ? `${adSetId}/ads` : campaignId ? `${campaignId}/ads` : `${accountId}/ads`;
+        const params: Record<string, string> = { fields: "id,name,status,creative{id,name,object_type,effective_object_story_id},insights{impressions,clicks,spend,ctr,cpc,actions}", limit: "50" };
+        if (status) params.effective_status = JSON.stringify([status]);
+        const data = await callMetaApi(account.accessToken, endpoint, params);
+        const ads = (data.data ?? []).map((ad: any) => {
+          const ins = ad.insights?.data?.[0] ?? {};
+          const conversions = (ins.actions ?? []).find((a: any) => ["purchase", "lead", "complete_registration"].includes(a.action_type))?.value ?? 0;
+          return {
+            id: ad.id,
+            name: ad.name,
+            status: ad.status,
+            creative_type: ad.creative?.object_type,
+            impressions: ins.impressions ?? 0,
+            clicks: ins.clicks ?? 0,
+            ctr: ins.ctr ? parseFloat(ins.ctr).toFixed(2) + "%" : "0%",
+            cpc: ins.cpc,
+            spend: ins.spend ?? "0",
+            conversions,
+          };
+        });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ total_ads: ads.length, ads }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
 }

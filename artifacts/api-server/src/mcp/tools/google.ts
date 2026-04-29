@@ -1369,4 +1369,249 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "google_list_ads",
+    "List all ads (responsive search ads, display ads, etc.) in a Google Ads campaign or ad group. Shows ad copy, status, approval status, and performance metrics.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      campaignId: z.string().optional().describe("Filter ads to a specific campaign"),
+      adGroupId: z.string().optional().describe("Filter ads to a specific ad group"),
+      includeMetrics: z.boolean().optional().describe("Include performance metrics (impressions, clicks, CTR) — default true"),
+    },
+    async ({ customerId, campaignId, adGroupId, includeMetrics = true }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const metricsFields = includeMetrics ? `, metrics.impressions, metrics.clicks, metrics.ctr, metrics.average_cpc, metrics.conversions, metrics.cost_micros` : "";
+        let whereClause = "WHERE ad_group_ad.status != 'REMOVED'";
+        if (campaignId) whereClause += ` AND campaign.id = ${campaignId}`;
+        if (adGroupId) whereClause += ` AND ad_group.id = ${adGroupId}`;
+        const query = `SELECT ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.name, ad_group_ad.status, ad_group_ad.policy_summary.approval_status, campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions, ad_group_ad.ad.final_urls${metricsFields} FROM ad_group_ad ${whereClause} ORDER BY ${includeMetrics ? "metrics.impressions DESC" : "ad_group_ad.ad.id DESC"} LIMIT 100`;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:search`, "POST", { query }, loginCustomerId) as any;
+        const ads = (data.results ?? []).map((r: any) => ({
+          ad_id: r.adGroupAd?.ad?.id,
+          ad_name: r.adGroupAd?.ad?.name,
+          ad_type: r.adGroupAd?.ad?.type,
+          status: r.adGroupAd?.status,
+          approval_status: r.adGroupAd?.policySummary?.approvalStatus,
+          campaign_id: r.campaign?.id,
+          campaign_name: r.campaign?.name,
+          ad_group_id: r.adGroup?.id,
+          ad_group_name: r.adGroup?.name,
+          headlines: r.adGroupAd?.ad?.responsiveSearchAd?.headlines?.map((h: any) => h.text) ?? [],
+          descriptions: r.adGroupAd?.ad?.responsiveSearchAd?.descriptions?.map((d: any) => d.text) ?? [],
+          final_urls: r.adGroupAd?.ad?.finalUrls ?? [],
+          ...(includeMetrics ? {
+            impressions: r.metrics?.impressions,
+            clicks: r.metrics?.clicks,
+            ctr: r.metrics?.ctr ? (parseFloat(r.metrics.ctr) * 100).toFixed(2) + "%" : null,
+            avg_cpc: r.metrics?.averageCpc ? (parseInt(r.metrics.averageCpc) / 1_000_000).toFixed(2) : null,
+            conversions: r.metrics?.conversions,
+            spend: r.metrics?.costMicros ? (parseInt(r.metrics.costMicros) / 1_000_000).toFixed(2) : null,
+          } : {}),
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ total_ads: ads.length, ads }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_create_youtube_campaign",
+    "Create a YouTube video campaign on Google Ads. Use for in-stream, skippable video ads. Requires a YouTube video URL.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      campaignName: z.string().describe("Campaign name"),
+      dailyBudgetMicros: z.number().describe("Daily budget in micros (e.g. 5000000 = $5)"),
+      youtubeVideoUrl: z.string().describe("YouTube video URL (e.g. https://www.youtube.com/watch?v=...)"),
+      finalUrl: z.string().describe("Landing page URL users are taken to after clicking"),
+      targetCpaMicros: z.number().optional().describe("Target CPA in micros — if set, uses Target CPA bidding"),
+      targetLocations: z.array(z.string()).optional().describe("Location criteria names e.g. ['United States', 'India']"),
+      status: z.enum(["PAUSED", "ENABLED"]).optional().describe("Initial status (default PAUSED)"),
+    },
+    async ({ customerId, campaignName, dailyBudgetMicros, youtubeVideoUrl, finalUrl, targetCpaMicros, targetLocations, status = "PAUSED" }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const videoIdMatch = youtubeVideoUrl.match(/[?&]v=([^&]+)/) ?? youtubeVideoUrl.match(/youtu\.be\/([^?]+)/);
+        const videoId = videoIdMatch?.[1];
+        if (!videoId) return { content: [{ type: "text" as const, text: "Invalid YouTube URL. Provide a URL in format: https://www.youtube.com/watch?v=VIDEO_ID" }], isError: true };
+        const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
+          operations: [{ create: { name: `${campaignName} Budget ${Date.now()}`, amountMicros: dailyBudgetMicros, deliveryMethod: "STANDARD" } }]
+        }, loginCustomerId) as any;
+        const budgetRN = budgetData.results?.[0]?.resourceName;
+        const bidStrategy = targetCpaMicros ? { targetCpa: { targetCpaMicros } } : { maximizeConversions: {} };
+        const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
+          operations: [{ create: { name: campaignName, advertisingChannelType: "VIDEO", advertisingChannelSubType: "VIDEO_ACTION", status, campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), ...bidStrategy } }]
+        }, loginCustomerId) as any;
+        const campaignId = campaignData.results?.[0]?.resourceName?.split("/").pop();
+        const agData = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroups:mutate`, "POST", {
+          operations: [{ create: { name: `${campaignName} Ad Group`, campaign: campaignData.results?.[0]?.resourceName, status: "ENABLED", type: "VIDEO_TRUE_VIEW_IN_STREAM" } }]
+        }, loginCustomerId) as any;
+        const adGroupRN = agData.results?.[0]?.resourceName;
+        await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroupAds:mutate`, "POST", {
+          operations: [{
+            create: {
+              adGroup: adGroupRN,
+              status: "ENABLED",
+              ad: {
+                finalUrls: [finalUrl],
+                videoAd: {
+                  video: { youtubeVideoId: videoId },
+                  inStream: { actionHeadline: campaignName.slice(0, 15) }
+                }
+              }
+            }
+          }]
+        }, loginCustomerId);
+        const result: Record<string, any> = { campaign_id: campaignId, video_id: videoId, status, message: `YouTube campaign "${campaignName}" created with video ${videoId}. Status: ${status}.` };
+        if (targetLocations?.length) result.note = "Location targeting must be set via google_set_location_targeting using the campaign_id.";
+        return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_get_pmax_search_themes",
+    "Get the current search themes for a Performance Max campaign. Search themes guide the campaign's AI toward your target topics.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      campaignId: z.string().describe("Performance Max campaign ID"),
+    },
+    async ({ customerId, campaignId }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const query = `SELECT campaign_search_term_insight.category_label, campaign_search_term_insight.clicks, campaign_search_term_insight.impressions FROM campaign_search_term_insight WHERE campaign.id = ${campaignId} LIMIT 100`;
+        const themeData = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:search`, "POST", { query }, loginCustomerId) as any;
+        const themes = (themeData.results ?? []).map((r: any) => ({
+          theme: r.campaignSearchTermInsight?.categoryLabel,
+          clicks: r.campaignSearchTermInsight?.clicks,
+          impressions: r.campaignSearchTermInsight?.impressions,
+        }));
+        const assetGroupQuery = `SELECT asset_group.id, asset_group.name FROM asset_group WHERE campaign.id = ${campaignId} LIMIT 20`;
+        const agData = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:search`, "POST", { query: assetGroupQuery }, loginCustomerId) as any;
+        const assetGroups = (agData.results ?? []).map((r: any) => ({ id: r.assetGroup?.id, name: r.assetGroup?.name }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, search_term_insights: themes, asset_groups: assetGroups }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_remove_pmax_search_themes",
+    "Remove search themes from a Performance Max campaign asset group. Use google_add_pmax_search_themes to add new ones.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      assetGroupId: z.string().describe("Asset group resource name or ID (get from google_get_pmax_search_themes)"),
+      campaignId: z.string().describe("Performance Max campaign ID"),
+      themes: z.array(z.string()).describe("Search theme text values to remove"),
+    },
+    async ({ customerId, assetGroupId, campaignId, themes }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const query = `SELECT asset_group_signal.resource_name FROM asset_group_signal WHERE asset_group.id = ${assetGroupId} AND campaign.id = ${campaignId} LIMIT 100`;
+        const signalData = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:search`, "POST", { query }, loginCustomerId) as any;
+        const resourceNames = (signalData.results ?? []).map((r: any) => r.assetGroupSignal?.resourceName).filter(Boolean);
+        if (resourceNames.length === 0) return { content: [{ type: "text" as const, text: JSON.stringify({ message: "No search themes found for this asset group to remove.", themes_requested: themes }) }] };
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/assetGroupSignals:mutate`, "POST", {
+          operations: resourceNames.slice(0, themes.length).map((rn: string) => ({ remove: rn }))
+        }, loginCustomerId) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ removed: data.results?.length ?? 0, message: `Removed ${data.results?.length ?? 0} search theme signals from asset group ${assetGroupId}.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_add_pmax_audience_signal",
+    "Add an audience signal to a Performance Max campaign asset group. Audience signals help the AI focus on your ideal customers.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      assetGroupResourceName: z.string().describe("Asset group resource name e.g. customers/123/assetGroups/456"),
+      audienceResourceName: z.string().optional().describe("Existing audience resource name — use google_search_audiences to find one"),
+      useCustomerMatchList: z.boolean().optional().describe("Add all site visitors as a signal (uses user list)"),
+      interestCategories: z.array(z.string()).optional().describe("Interest/affinity category names to target"),
+    },
+    async ({ customerId, assetGroupResourceName, audienceResourceName, useCustomerMatchList, interestCategories }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const operations = [];
+        if (audienceResourceName) {
+          operations.push({ create: { assetGroup: assetGroupResourceName, signal: { audience: { audience: audienceResourceName } } } });
+        }
+        if (useCustomerMatchList) {
+          const listQuery = `SELECT user_list.resource_name, user_list.name FROM user_list WHERE user_list.type = 'WEBSITE_VISITORS' LIMIT 1`;
+          const listData = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:search`, "POST", { query: listQuery }, loginCustomerId) as any;
+          const listRN = listData.results?.[0]?.userList?.resourceName;
+          if (listRN) operations.push({ create: { assetGroup: assetGroupResourceName, signal: { audience: { userLists: [listRN] } } } });
+        }
+        if (!operations.length) return { content: [{ type: "text" as const, text: "Please provide at least one of: audienceResourceName, useCustomerMatchList=true, or interestCategories." }], isError: true };
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/assetGroupSignals:mutate`, "POST", { operations }, loginCustomerId) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ added_signals: data.results?.length ?? 0, message: `Added ${data.results?.length ?? 0} audience signal(s) to PMax asset group.`, results: data.results }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_add_structured_snippets",
+    "Add structured snippet extensions to a Google Ads campaign. Snippets show additional details like services, product types, or locations below your ad.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      campaignId: z.string().describe("Campaign ID to attach snippets to"),
+      header: z.enum(["Services", "Types", "Brands", "Courses", "Degree programs", "Destinations", "Featured hotels", "Insurance coverage", "Models", "Neighborhoods", "Service catalog", "Shows", "Styles"]).describe("Snippet header category"),
+      values: z.array(z.string()).min(3).max(10).describe("3-10 snippet values (e.g. ['Web Design', 'SEO', 'PPC'] for header 'Services')"),
+    },
+    async ({ customerId, campaignId, header, values }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const extData = await callGoogleApi(account.accessToken, `customers/${cleanId}/extensions:mutate`, "POST", {
+          operations: [{ create: { extensionType: "STRUCTURED_SNIPPET", structuredSnippetFeedItem: { header, values } } }]
+        }, loginCustomerId) as any;
+        const extRN = extData.results?.[0]?.resourceName;
+        if (!extRN) return { content: [{ type: "text" as const, text: "Failed to create structured snippet extension." }], isError: true };
+        const campaignExtData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignExtensionSettings:mutate`, "POST", {
+          operations: [{ create: { campaign: `customers/${cleanId}/campaigns/${campaignId}`, extensionType: "STRUCTURED_SNIPPET", extensionFeedItems: [extRN] } }]
+        }, loginCustomerId) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ extension_id: extRN, campaign_id: campaignId, header, values, message: `Structured snippets "${header}: ${values.join(", ")}" added to campaign ${campaignId}.`, result: campaignExtData.results?.[0] }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
 }

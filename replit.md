@@ -52,19 +52,22 @@ Tables: `users`, `connected_accounts`, `api_keys`, `tool_calls`, `subscriptions`
 - Endpoint: `/mcp/message?sessionId=<id>` (POST) — receives MCP messages
 - MCP server name: `digital-rubix-mcp`, version 2.0.0
 - Creates a new `McpServer` per SSE session; auth context passed via closure
-- **58 tools** across 4 platforms:
+- **121 tools** across 5 modules:
 
-### Google Ads (18 tools)
-list_campaigns, pause_campaign, enable_campaign, update_budget, get_performance, list_keywords, add_keyword, pause_keyword, create_campaign, create_ad_group, create_text_ad, list_ad_groups, get_search_terms, list_audiences, create_remarketing_list, schedule_campaign, list_accessible_customers, get_account_info
+### Google Ads (42 tools)
+Account (2), Campaigns (7), Ad Groups (3), Keywords (6), Ads (3 incl. list_ads), Targeting (4), Creation (5 incl. YouTube), Assets (1), Analysis (4), Extensions (4 incl. structured_snippets), PMax (4 incl. get/remove themes + audience_signal)
 
-### Meta Ads (15 tools)
-list_campaigns, get_insights, pause_campaign, enable_campaign, create_campaign, list_ad_sets, create_ad_set, list_ads, create_ad, get_ad_preview, list_custom_audiences, create_custom_audience, get_reach_estimate, list_pixels, duplicate_campaign
+### Meta Ads (27 tools)
+Account (1), Campaigns (7), Ad Sets (3), Ads (5 incl. list_ads), Targeting (5), Lead Forms (1), Analysis (4 incl. audience_insights, wasted_spend, creative_fatigue, placements)
 
-### LinkedIn Ads (13 tools)
-list_campaigns, get_analytics, pause_campaign, update_campaign, create_campaign, list_ad_creatives, create_ad_creative, list_audiences, create_audience, upload_image_asset, list_campaign_groups, create_campaign_group, get_account_info
+### LinkedIn Ads (20 tools)
+Campaigns (7 incl. enable_campaign), Groups (1), Creatives (3), Targeting (2), Lead Forms (1), Org (1), Insights (3), Analysis (3 incl. wasted_spend, creative_fatigue)
 
-### TikTok Ads (12 tools)
-list_campaigns, get_reports, pause_campaign, enable_campaign, update_campaign, list_ad_groups, create_campaign, create_ad_group, create_ad, list_ads, get_audience_insights, get_account_info
+### TikTok Ads (18 tools)
+Campaigns (6), Ad Groups (2), Ads (2), Assets (1), Targeting (1), Analytics (7 incl. wasted_spend, creative_fatigue, audience_insights, geo, anomaly, budget_optimize)
+
+### Utilities (14 tools)
+Core (6: echo_test, connections_status, usage_status, business_profile, generate_report), Benchmarks (2), Monitoring (3), Scheduling (3)
 
 ## Error Handling (S10)
 

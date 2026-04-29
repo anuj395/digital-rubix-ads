@@ -10,7 +10,7 @@ name: digital-rubix-ads
 description: Manage ad campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server. Use when the user wants to analyze performance, research keywords, create campaigns, optimize budgets, manage audiences, or audit ad accounts.
 ---
 
-Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (94 tools covering Google Search/PMax/Display/Demand Gen, Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/carousel/app campaigns).
+Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (121 tools covering Google Search/PMax/Display/Demand Gen/YouTube, Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, and anomaly detection across all 4 platforms).
 
 ## When to Use This Skill
 
@@ -210,46 +210,51 @@ Always add after creating a Google Ads campaign.
 
 ## Tool Reference
 
-### Google Ads (36 tools)
+### Google Ads (42 tools)
 Account: \`google_list_accounts\`, \`google_switch_account\`
 Campaigns: \`google_list_campaigns\`, \`google_get_performance\`, \`google_pause_campaign\`, \`google_enable_campaign\`, \`google_update_budget\`, \`google_update_campaign\`, \`google_duplicate_campaign\`
 Ad Groups: \`google_list_ad_groups\`, \`google_create_ad_group\`, \`google_update_ad_group\`
 Keywords: \`google_list_keywords\`, \`google_add_keywords\`, \`google_remove_keywords\`, \`google_update_keyword\`, \`google_add_negative_keywords\`, \`google_keyword_suggestions\`
-Ads: \`google_create_rsa\`, \`google_suggest_ad_content\`
+Ads: \`google_list_ads\`, \`google_create_rsa\`, \`google_suggest_ad_content\`
 Targeting: \`google_set_location_targeting\`, \`google_set_device_bids\`, \`google_search_audiences\`, \`google_create_audience\`
-Creation: \`google_create_search_campaign\`, \`google_create_display_campaign\`, \`google_create_pmax_campaign\`, \`google_create_demandgen_campaign\`
+Creation: \`google_create_search_campaign\`, \`google_create_display_campaign\`, \`google_create_pmax_campaign\`, \`google_create_demandgen_campaign\`, \`google_create_youtube_campaign\`
 Assets: \`google_upload_asset\`
 Analysis: \`google_analyze_wasted_spend\`, \`google_analyze_search_terms\`, \`google_get_campaign_structure\`, \`google_update_bid_strategy\`
-Extensions: \`google_add_sitelinks\`, \`google_add_callout_extensions\`, \`google_list_campaign_extensions\`
-PMax: \`google_add_pmax_search_themes\`
+Extensions: \`google_add_sitelinks\`, \`google_add_callout_extensions\`, \`google_add_structured_snippets\`, \`google_list_campaign_extensions\`
+PMax: \`google_add_pmax_search_themes\`, \`google_get_pmax_search_themes\`, \`google_remove_pmax_search_themes\`, \`google_add_pmax_audience_signal\`
 
-### Meta Ads (25 tools)
+### Meta Ads (27 tools)
 Account: \`meta_get_account_info\` (call first — confirms currency)
 Campaigns: \`meta_list_campaigns\`, \`meta_get_insights\`, \`meta_pause_campaign\`, \`meta_enable_campaign\`, \`meta_create_campaign\`, \`meta_update_campaign\`, \`meta_duplicate\`
 Ad Sets: \`meta_list_ad_sets\`, \`meta_create_ad_set\`, \`meta_update_ad_set\`
 Ads: \`meta_list_ads\`, \`meta_create_ad_creative\`, \`meta_create_ad\`, \`meta_update_ad\`, \`meta_upload_asset\`
 Targeting: \`meta_search_targeting\`, \`meta_list_audiences\`, \`meta_create_custom_audience\`, \`meta_list_pixels\`, \`meta_list_instagram_accounts\`
 Lead Forms: \`meta_list_lead_forms\`
-Analysis: \`meta_analyze_wasted_spend\`, \`meta_detect_creative_fatigue\`, \`meta_optimize_placements\`
+Analysis: \`meta_analyze_wasted_spend\`, \`meta_detect_creative_fatigue\`, \`meta_optimize_placements\`, \`meta_get_audience_insights\`
 
-### LinkedIn Ads (17 tools)
-Campaigns: \`linkedin_list_campaigns\`, \`linkedin_get_analytics\`, \`linkedin_pause_campaign\`, \`linkedin_update_campaign\`, \`linkedin_create_campaign\`, \`linkedin_clone_campaign\`
+### LinkedIn Ads (20 tools)
+Campaigns: \`linkedin_list_campaigns\`, \`linkedin_get_analytics\`, \`linkedin_pause_campaign\`, \`linkedin_enable_campaign\`, \`linkedin_update_campaign\`, \`linkedin_create_campaign\`, \`linkedin_clone_campaign\`
 Groups: \`linkedin_list_campaign_groups\`
 Creatives: \`linkedin_list_creatives\`, \`linkedin_create_creative\`, \`linkedin_upload_asset\`
 Targeting: \`linkedin_search_targeting\`, \`linkedin_set_targeting\`
 Lead Forms: \`linkedin_create_lead_form\`
 Org: \`linkedin_get_organizations\`
 Insights: \`linkedin_list_conversions\`, \`linkedin_get_audience_insights\`, \`linkedin_analyze_creative_performance\`
+Analysis: \`linkedin_enable_campaign\`, \`linkedin_analyze_wasted_spend\`, \`linkedin_detect_creative_fatigue\`
 
-### TikTok Ads (11 tools)
+### TikTok Ads (18 tools)
 Campaigns: \`tiktok_list_campaigns\`, \`tiktok_get_reports\`, \`tiktok_pause_campaign\`, \`tiktok_enable_campaign\`, \`tiktok_update_campaign\`, \`tiktok_create_campaign\`
 Ad Groups: \`tiktok_list_ad_groups\`, \`tiktok_create_ad_group\`
-Ads: \`tiktok_create_ad\`
+Ads: \`tiktok_create_ad\`, \`tiktok_get_ad_performance\`
 Assets: \`tiktok_upload_asset\`
 Targeting: \`tiktok_search_location\`
+Analytics: \`tiktok_analyze_wasted_spend\`, \`tiktok_detect_creative_fatigue\`, \`tiktok_get_audience_insights\`, \`tiktok_analyze_geo_performance\`, \`tiktok_explain_anomaly\`, \`tiktok_optimize_budget\`
 
-### Account & Utility (5 tools)
-\`get_connections_status\`, \`get_usage_status\`, \`get_business_profile\`, \`save_business_profile\`, \`generate_report_now\`
+### Account & Utility (14 tools)
+Core: \`echo_test\`, \`get_connections_status\`, \`get_usage_status\`, \`get_business_profile\`, \`save_business_profile\`, \`generate_report_now\`
+Benchmarks: \`get_benchmark_context\`, \`audit_conversion_tracking\`
+Monitoring: \`create_monitor\`, \`list_monitors\`, \`delete_monitor\`
+Scheduling: \`schedule_brief\`, \`list_scheduled_tasks\`, \`manage_scheduled_task\`
 
 ---
 

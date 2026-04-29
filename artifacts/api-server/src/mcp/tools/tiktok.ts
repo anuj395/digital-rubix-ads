@@ -350,4 +350,485 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "tiktok_get_ad_performance",
+    "Get ad-level performance for TikTok Ads — individual ad metrics (impressions, clicks, CTR, CPC, conversions, spend). Use this to find top and bottom performers within an ad group.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      startDate: z.string().describe("Start date YYYY-MM-DD"),
+      endDate: z.string().describe("End date YYYY-MM-DD"),
+      adGroupId: z.string().optional().describe("Filter by specific ad group ID"),
+      raw_data: z.boolean().optional().describe("Return raw JSON only — for pipelines or dashboards"),
+    },
+    async ({ advertiserId, startDate, endDate, adGroupId, raw_data }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const body: Record<string, any> = {
+          advertiser_id: advertiserId,
+          report_type: "BASIC",
+          dimensions: ["ad_id"],
+          metrics: ["ad_name", "spend", "impressions", "clicks", "ctr", "cpc", "cpm", "conversions", "cost_per_conversion", "video_play_actions", "video_watched_2s", "video_watched_6s"],
+          data_level: "AUCTION_AD",
+          start_date: startDate,
+          end_date: endDate,
+          page_size: 100,
+        };
+        if (adGroupId) body.filtering = JSON.stringify([{ field_name: "adgroup_id", filter_type: "IN", filter_value: JSON.stringify([adGroupId]) }]);
+        const data = await callTikTokApi(account.accessToken, "report/integrated/get/", "POST", body);
+        const ads = (data.list ?? []).map((item: any) => ({
+          ad_id: item.dimensions?.ad_id,
+          ad_name: item.metrics?.ad_name,
+          spend: parseFloat(item.metrics?.spend ?? "0"),
+          impressions: parseInt(item.metrics?.impressions ?? "0"),
+          clicks: parseInt(item.metrics?.clicks ?? "0"),
+          ctr: item.metrics?.ctr,
+          cpc: item.metrics?.cpc,
+          cpm: item.metrics?.cpm,
+          conversions: parseInt(item.metrics?.conversions ?? "0"),
+          cost_per_conversion: item.metrics?.cost_per_conversion,
+          video_2s_views: item.metrics?.video_watched_2s,
+          video_6s_views: item.metrics?.video_watched_6s,
+        })).sort((a: any, b: any) => b.spend - a.spend);
+        if (raw_data) return { content: [{ type: "text" as const, text: JSON.stringify(ads, null, 2) }] };
+        const topPerformers = ads.filter((a: any) => a.conversions > 0).slice(0, 3);
+        const noConversions = ads.filter((a: any) => a.conversions === 0 && a.spend > 0);
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              total_ads: ads.length,
+              total_spend: ads.reduce((s: number, a: any) => s + a.spend, 0).toFixed(2),
+              top_performers: topPerformers,
+              no_conversion_ads: noConversions.length,
+              ads,
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_analyze_wasted_spend",
+    "Find TikTok campaigns and ad groups burning budget with zero or very low conversions. Returns prioritized list of waste sources and recommended actions.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      lookbackDays: z.number().optional().describe("Days to analyze (default 30)"),
+      minSpend: z.number().optional().describe("Minimum spend threshold in USD to flag (default 10)"),
+    },
+    async ({ advertiserId, lookbackDays = 30, minSpend = 10 }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const end = new Date();
+        const start = new Date(end);
+        start.setDate(start.getDate() - lookbackDays);
+        const fmt = (d: Date) => d.toISOString().split("T")[0];
+        const body = {
+          advertiser_id: advertiserId,
+          report_type: "BASIC",
+          dimensions: ["adgroup_id"],
+          metrics: ["adgroup_name", "campaign_name", "spend", "impressions", "clicks", "conversions", "cost_per_conversion"],
+          data_level: "AUCTION_ADGROUP",
+          start_date: fmt(start),
+          end_date: fmt(end),
+          page_size: 100,
+        };
+        const data = await callTikTokApi(account.accessToken, "report/integrated/get/", "POST", body);
+        const adGroups = (data.list ?? []).map((item: any) => {
+          const spend = parseFloat(item.metrics?.spend ?? "0");
+          const conversions = parseInt(item.metrics?.conversions ?? "0");
+          const clicks = parseInt(item.metrics?.clicks ?? "0");
+          const cpc = clicks > 0 ? (spend / clicks).toFixed(2) : "N/A";
+          let recommendation = "✅ Performing";
+          if (spend >= minSpend && conversions === 0) recommendation = "⛔ PAUSE — high spend, zero conversions";
+          else if (spend >= minSpend && conversions < 2) recommendation = "⚠️ Review — very low conversions for spend";
+          return {
+            adgroup_id: item.dimensions?.adgroup_id,
+            adgroup_name: item.metrics?.adgroup_name,
+            campaign_name: item.metrics?.campaign_name,
+            spend,
+            impressions: parseInt(item.metrics?.impressions ?? "0"),
+            clicks,
+            cpc,
+            conversions,
+            recommendation,
+          };
+        }).filter((a: any) => a.spend > 0).sort((a: any, b: any) => b.spend - a.spend);
+        const wastedTotal = adGroups.filter((a: any) => a.recommendation.includes("⛔")).reduce((s: number, a: any) => s + a.spend, 0);
+        const atRisk = adGroups.filter((a: any) => a.recommendation.includes("⚠️")).reduce((s: number, a: any) => s + a.spend, 0);
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              analysis_period: `Last ${lookbackDays} days`,
+              wasted_spend_usd: wastedTotal.toFixed(2),
+              at_risk_spend_usd: atRisk.toFixed(2),
+              pause_immediately: adGroups.filter((a: any) => a.recommendation.includes("⛔")),
+              review_needed: adGroups.filter((a: any) => a.recommendation.includes("⚠️")),
+              performing_well: adGroups.filter((a: any) => a.recommendation.includes("✅")),
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_detect_creative_fatigue",
+    "Detect creative fatigue in TikTok Ads by comparing click-through rates across time. Identifies ads with declining engagement that need refreshing.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      lookbackDays: z.number().optional().describe("Days to analyze (default 14)"),
+    },
+    async ({ advertiserId, lookbackDays = 14 }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const end = new Date();
+        const start = new Date(end);
+        start.setDate(start.getDate() - lookbackDays);
+        const fmt = (d: Date) => d.toISOString().split("T")[0];
+        const body = {
+          advertiser_id: advertiserId,
+          report_type: "BASIC",
+          dimensions: ["ad_id", "stat_time_day"],
+          metrics: ["ad_name", "impressions", "clicks", "ctr", "spend", "video_play_actions"],
+          data_level: "AUCTION_AD",
+          start_date: fmt(start),
+          end_date: fmt(end),
+          page_size: 200,
+        };
+        const data = await callTikTokApi(account.accessToken, "report/integrated/get/", "POST", body);
+        const byAd: Record<string, any[]> = {};
+        for (const item of (data.list ?? [])) {
+          const id = item.dimensions?.ad_id;
+          if (!byAd[id]) byAd[id] = [];
+          byAd[id].push({
+            date: item.dimensions?.stat_time_day,
+            impressions: parseInt(item.metrics?.impressions ?? "0"),
+            clicks: parseInt(item.metrics?.clicks ?? "0"),
+            ctr: parseFloat(item.metrics?.ctr ?? "0"),
+            spend: parseFloat(item.metrics?.spend ?? "0"),
+            ad_name: item.metrics?.ad_name,
+          });
+        }
+        const results = Object.entries(byAd).map(([adId, days]) => {
+          const sorted = days.sort((a, b) => a.date.localeCompare(b.date));
+          const firstHalf = sorted.slice(0, Math.floor(sorted.length / 2));
+          const secondHalf = sorted.slice(Math.floor(sorted.length / 2));
+          const avgCtrFirst = firstHalf.reduce((s, d) => s + d.ctr, 0) / (firstHalf.length || 1);
+          const avgCtrSecond = secondHalf.reduce((s, d) => s + d.ctr, 0) / (secondHalf.length || 1);
+          const ctrDrop = avgCtrFirst > 0 ? ((avgCtrFirst - avgCtrSecond) / avgCtrFirst) * 100 : 0;
+          const totalSpend = days.reduce((s, d) => s + d.spend, 0);
+          const totalImpressions = days.reduce((s, d) => s + d.impressions, 0);
+          let fatigueStatus = "🟢 Healthy";
+          if (ctrDrop > 30) fatigueStatus = "🔴 High fatigue — refresh immediately";
+          else if (ctrDrop > 15) fatigueStatus = "🟡 Moderate fatigue — monitor closely";
+          return {
+            ad_id: adId,
+            ad_name: sorted[0]?.ad_name ?? adId,
+            total_spend: totalSpend.toFixed(2),
+            total_impressions: totalImpressions,
+            ctr_first_half: avgCtrFirst.toFixed(3) + "%",
+            ctr_second_half: avgCtrSecond.toFixed(3) + "%",
+            ctr_drop_percent: ctrDrop.toFixed(1) + "%",
+            fatigue_status: fatigueStatus,
+          };
+        }).sort((a, b) => parseFloat(b.total_spend) - parseFloat(a.total_spend));
+        const fatigued = results.filter(r => r.fatigue_status.includes("High"));
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              total_ads_analyzed: results.length,
+              high_fatigue_ads: fatigued.length,
+              recommendation: fatigued.length > 0 ? `${fatigued.length} ad(s) showing high creative fatigue — refresh video/copy immediately` : "No significant creative fatigue detected",
+              ads: results,
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_get_audience_insights",
+    "Get TikTok Ads audience demographic breakdown — performance by age group, gender, and country for a specific date range.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      startDate: z.string().describe("Start date YYYY-MM-DD"),
+      endDate: z.string().describe("End date YYYY-MM-DD"),
+      dimension: z.enum(["AGE", "GENDER", "COUNTRY_CODE"]).optional().describe("Breakdown dimension (default: AGE)"),
+    },
+    async ({ advertiserId, startDate, endDate, dimension = "AGE" }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const dimMap: Record<string, string> = { AGE: "age", GENDER: "gender", COUNTRY_CODE: "country_code" };
+        const body = {
+          advertiser_id: advertiserId,
+          report_type: "AUDIENCE",
+          dimensions: [dimMap[dimension] ?? "age"],
+          metrics: ["spend", "impressions", "clicks", "ctr", "conversions"],
+          start_date: startDate,
+          end_date: endDate,
+          page_size: 50,
+        };
+        const data = await callTikTokApi(account.accessToken, "report/integrated/get/", "POST", body);
+        const breakdown = (data.list ?? []).map((item: any) => ({
+          segment: item.dimensions?.[dimMap[dimension]] ?? "Unknown",
+          spend: parseFloat(item.metrics?.spend ?? "0"),
+          impressions: parseInt(item.metrics?.impressions ?? "0"),
+          clicks: parseInt(item.metrics?.clicks ?? "0"),
+          ctr: item.metrics?.ctr,
+          conversions: parseInt(item.metrics?.conversions ?? "0"),
+        })).sort((a: any, b: any) => b.spend - a.spend);
+        const totalSpend = breakdown.reduce((s: number, a: any) => s + a.spend, 0);
+        const enriched = breakdown.map((b: any) => ({
+          ...b,
+          spend_share: totalSpend > 0 ? ((b.spend / totalSpend) * 100).toFixed(1) + "%" : "0%",
+        }));
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              dimension,
+              total_spend: totalSpend.toFixed(2),
+              breakdown: enriched,
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_analyze_geo_performance",
+    "Analyze TikTok Ads performance by country — shows which geographies drive the best ROI and CPA. Use this to optimize geographic targeting and budget allocation.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      startDate: z.string().describe("Start date YYYY-MM-DD"),
+      endDate: z.string().describe("End date YYYY-MM-DD"),
+    },
+    async ({ advertiserId, startDate, endDate }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const body = {
+          advertiser_id: advertiserId,
+          report_type: "AUDIENCE",
+          dimensions: ["country_code"],
+          metrics: ["spend", "impressions", "clicks", "ctr", "cpc", "conversions", "cost_per_conversion"],
+          start_date: startDate,
+          end_date: endDate,
+          page_size: 50,
+        };
+        const data = await callTikTokApi(account.accessToken, "report/integrated/get/", "POST", body);
+        const geos = (data.list ?? []).map((item: any) => {
+          const spend = parseFloat(item.metrics?.spend ?? "0");
+          const conversions = parseInt(item.metrics?.conversions ?? "0");
+          const cpa = conversions > 0 ? (spend / conversions).toFixed(2) : null;
+          return {
+            country: item.dimensions?.country_code ?? "Unknown",
+            spend,
+            impressions: parseInt(item.metrics?.impressions ?? "0"),
+            clicks: parseInt(item.metrics?.clicks ?? "0"),
+            ctr: item.metrics?.ctr,
+            cpc: item.metrics?.cpc,
+            conversions,
+            cpa,
+            efficiency: !cpa ? "No conversions" : parseFloat(cpa) < 20 ? "🟢 Excellent CPA" : parseFloat(cpa) < 50 ? "🟡 Acceptable CPA" : "🔴 High CPA",
+          };
+        }).sort((a: any, b: any) => b.spend - a.spend);
+        const totalSpend = geos.reduce((s: number, g: any) => s + g.spend, 0);
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              total_spend: totalSpend.toFixed(2),
+              countries_analyzed: geos.length,
+              top_performers: geos.filter((g: any) => g.efficiency.includes("Excellent")).slice(0, 5),
+              poor_performers: geos.filter((g: any) => g.efficiency.includes("High CPA") || g.efficiency === "No conversions").slice(0, 5),
+              all_geos: geos,
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_explain_anomaly",
+    "Detect and explain performance anomalies in TikTok Ads by comparing the last 7 days vs the previous 7 days. Flags unusual spikes or drops in key metrics.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      sensitivityPercent: z.number().optional().describe("Anomaly threshold as % change (default 25 — flag if metric changed by >25%)"),
+    },
+    async ({ advertiserId, sensitivityPercent = 25 }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const now = new Date();
+        const fmt = (d: Date) => d.toISOString().split("T")[0];
+        const p1End = new Date(now); p1End.setDate(p1End.getDate() - 1);
+        const p1Start = new Date(now); p1Start.setDate(p1Start.getDate() - 7);
+        const p2End = new Date(now); p2End.setDate(p2End.getDate() - 8);
+        const p2Start = new Date(now); p2Start.setDate(p2Start.getDate() - 14);
+
+        const fetchPeriod = async (start: Date, end: Date) => {
+          const body = {
+            advertiser_id: advertiserId,
+            report_type: "BASIC",
+            dimensions: ["campaign_id"],
+            metrics: ["campaign_name", "spend", "impressions", "clicks", "ctr", "conversions", "cost_per_conversion"],
+            data_level: "AUCTION_CAMPAIGN",
+            start_date: fmt(start),
+            end_date: fmt(end),
+            page_size: 100,
+          };
+          const data = await callTikTokApi(account.accessToken, "report/integrated/get/", "POST", body);
+          return data.list ?? [];
+        };
+
+        const [recent, previous] = await Promise.all([
+          fetchPeriod(p1Start, p1End),
+          fetchPeriod(p2Start, p2End),
+        ]);
+
+        const prevMap: Record<string, any> = {};
+        for (const item of previous) {
+          prevMap[item.dimensions?.campaign_id] = item.metrics;
+        }
+
+        const anomalies = [];
+        for (const item of recent) {
+          const cid = item.dimensions?.campaign_id;
+          const prev = prevMap[cid];
+          if (!prev) continue;
+          const metrics = ["spend", "ctr", "conversions", "cost_per_conversion"];
+          const changes: Record<string, any> = {};
+          let hasAnomaly = false;
+          for (const m of metrics) {
+            const curr = parseFloat(item.metrics?.[m] ?? "0");
+            const old = parseFloat(prev?.[m] ?? "0");
+            if (old === 0) continue;
+            const pctChange = ((curr - old) / old) * 100;
+            if (Math.abs(pctChange) >= sensitivityPercent) {
+              hasAnomaly = true;
+              changes[m] = {
+                previous: old.toFixed(2),
+                current: curr.toFixed(2),
+                change_pct: pctChange.toFixed(1) + "%",
+                direction: pctChange > 0 ? "📈 increase" : "📉 decrease",
+                severity: Math.abs(pctChange) > 50 ? "🔴 Critical" : "🟡 Moderate",
+              };
+            }
+          }
+          if (hasAnomaly) {
+            anomalies.push({
+              campaign_id: cid,
+              campaign_name: item.metrics?.campaign_name,
+              period: `${fmt(p1Start)} to ${fmt(p1End)} vs ${fmt(p2Start)} to ${fmt(p2End)}`,
+              anomalies: changes,
+            });
+          }
+        }
+
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              anomalies_detected: anomalies.length,
+              sensitivity_threshold: sensitivityPercent + "%",
+              period_compared: `Last 7 days vs previous 7 days`,
+              anomalies: anomalies.length > 0 ? anomalies : [{ message: "No significant anomalies detected — performance is stable" }],
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_optimize_budget",
+    "Analyze TikTok campaign efficiency and recommend budget reallocation — shift budget away from underperformers toward top performers to improve overall CPA.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      totalBudgetUsd: z.number().optional().describe("Total monthly budget to redistribute (optional — used to show suggested dollar amounts)"),
+      lookbackDays: z.number().optional().describe("Days to base analysis on (default 30)"),
+    },
+    async ({ advertiserId, totalBudgetUsd, lookbackDays = 30 }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const end = new Date();
+        const start = new Date(end);
+        start.setDate(start.getDate() - lookbackDays);
+        const fmt = (d: Date) => d.toISOString().split("T")[0];
+        const body = {
+          advertiser_id: advertiserId,
+          report_type: "BASIC",
+          dimensions: ["campaign_id"],
+          metrics: ["campaign_name", "spend", "impressions", "clicks", "conversions", "cost_per_conversion", "ctr"],
+          data_level: "AUCTION_CAMPAIGN",
+          start_date: fmt(start),
+          end_date: fmt(end),
+          page_size: 100,
+        };
+        const data = await callTikTokApi(account.accessToken, "report/integrated/get/", "POST", body);
+        const campaigns = (data.list ?? []).map((item: any) => {
+          const spend = parseFloat(item.metrics?.spend ?? "0");
+          const conversions = parseInt(item.metrics?.conversions ?? "0");
+          const cpa = conversions > 0 ? spend / conversions : null;
+          const score = conversions > 0 ? (conversions / spend) * 100 : 0;
+          return {
+            campaign_id: item.dimensions?.campaign_id,
+            campaign_name: item.metrics?.campaign_name,
+            spend,
+            conversions,
+            cpa: cpa?.toFixed(2) ?? null,
+            efficiency_score: score.toFixed(4),
+            tier: score > 0.5 ? "🟢 Top performer" : score > 0.1 ? "🟡 Average" : "🔴 Underperformer",
+          };
+        }).filter((c: any) => c.spend > 0).sort((a: any, b: any) => parseFloat(b.efficiency_score) - parseFloat(a.efficiency_score));
+
+        const totalSpend = campaigns.reduce((s: number, c: any) => s + c.spend, 0);
+        const recommendations = campaigns.map((c: any) => {
+          const currentShare = totalSpend > 0 ? (c.spend / totalSpend) * 100 : 0;
+          const suggestedShare = c.tier.includes("Top") ? Math.min(currentShare * 1.3, 60) : c.tier.includes("Average") ? currentShare : Math.max(currentShare * 0.5, 5);
+          const suggestedBudget = totalBudgetUsd ? (suggestedShare / 100) * totalBudgetUsd : null;
+          return {
+            ...c,
+            current_share: currentShare.toFixed(1) + "%",
+            suggested_share: suggestedShare.toFixed(1) + "%",
+            ...(suggestedBudget !== null ? { suggested_monthly_budget_usd: suggestedBudget.toFixed(0) } : {}),
+            action: c.tier.includes("Top") ? "Increase budget" : c.tier.includes("Average") ? "Maintain" : "Reduce or pause",
+          };
+        });
+
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              analysis_period: `Last ${lookbackDays} days`,
+              total_spend_analyzed: totalSpend.toFixed(2),
+              campaigns_analyzed: campaigns.length,
+              recommendations,
+              summary: `${campaigns.filter((c: any) => c.tier.includes("Top")).length} top performers to scale, ${campaigns.filter((c: any) => c.tier.includes("Under")).length} underperformers to reduce.`,
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
 }

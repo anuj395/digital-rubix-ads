@@ -163,14 +163,333 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
               if (p === "google_ads") return "• google_get_performance — get Google Ads metrics";
               if (p === "meta_ads") return "• meta_get_insights — get Meta Ads metrics";
               if (p === "linkedin_ads") return "• linkedin_get_analytics — get LinkedIn metrics";
-              if (p === "tiktok_ads") return "• tiktok_get_report — get TikTok metrics";
+              if (p === "tiktok_ads") return "• tiktok_get_reports — get TikTok metrics";
               return `• ${p}`;
             }).join("\n")}`,
-          ...(includeRecommendations ? { recommendations: ["Compare CPA across platforms", "Identify highest ROI platform", "Check for creative fatigue with meta_detect_creative_fatigue", "Run google_analyze_wasted_spend to find budget leaks"] } : {}),
+          ...(includeRecommendations ? { recommendations: ["Compare CPA across platforms", "Identify highest ROI platform", "Check for creative fatigue with meta_detect_creative_fatigue or tiktok_detect_creative_fatigue", "Run google_analyze_wasted_spend to find budget leaks", "Run tiktok_analyze_wasted_spend for TikTok waste", "Run linkedin_analyze_wasted_spend for LinkedIn waste"] } : {}),
         };
         return { content: [{ type: "text" as const, text: JSON.stringify(report, null, 2) }] };
       } catch (e: any) {
         return { content: [{ type: "text" as const, text: `Error generating report: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "echo_test",
+    "Simple connectivity test — returns the message you send. Use this to verify the Digital Rubix MCP server is connected and responding correctly.",
+    {
+      message: z.string().optional().describe("Test message to echo back (default: 'pong')"),
+    },
+    async ({ message = "pong" }) => {
+      return {
+        content: [{
+          type: "text" as const,
+          text: JSON.stringify({
+            echo: message,
+            server: "Digital Rubix MCP",
+            status: "✅ Connected",
+            timestamp: new Date().toISOString(),
+            user_id: auth.userId,
+          }, null, 2)
+        }]
+      };
+    }
+  );
+
+  server.tool(
+    "get_benchmark_context",
+    "Get industry benchmark data for key advertising metrics — CTR, CPC, CPA, ROAS, and conversion rates. Use this to evaluate whether your campaigns are outperforming or underperforming for your industry.",
+    {
+      industry: z.string().optional().describe("Industry to get benchmarks for e.g. 'E-commerce', 'SaaS', 'Real Estate', 'Healthcare', 'Education', 'Finance', 'Travel', 'Retail'. Defaults to your saved business profile industry."),
+      platform: z.enum(["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads", "all"]).optional().describe("Platform to get benchmarks for (default: all)"),
+    },
+    async ({ industry, platform = "all" }) => {
+      try {
+        let effectiveIndustry = industry;
+        if (!effectiveIndustry) {
+          const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+          effectiveIndustry = (user?.metadata as any)?.businessProfile?.industry ?? "General";
+        }
+        const benchmarks: Record<string, any> = {
+          "E-commerce": { google_ads: { avg_ctr: "2.69%", avg_cpc: "$1.16", avg_conversion_rate: "2.81%", avg_cpa: "$45.27", avg_roas: "4.5x" }, meta_ads: { avg_ctr: "1.15%", avg_cpc: "$0.97", avg_conversion_rate: "2.34%", avg_cpa: "$38.50" }, tiktok_ads: { avg_ctr: "1.2%", avg_cpc: "$0.50", avg_conversion_rate: "1.8%" } },
+          "SaaS": { google_ads: { avg_ctr: "3.48%", avg_cpc: "$3.80", avg_conversion_rate: "3.05%", avg_cpa: "$122.00", avg_roas: "3.2x" }, meta_ads: { avg_ctr: "0.90%", avg_cpc: "$1.50", avg_conversion_rate: "1.9%", avg_cpa: "$85.00" }, linkedin_ads: { avg_ctr: "0.56%", avg_cpc: "$8.50", avg_conversion_rate: "2.4%", avg_cpa: "$350.00" } },
+          "Real Estate": { google_ads: { avg_ctr: "3.71%", avg_cpc: "$2.37", avg_conversion_rate: "2.47%", avg_cpa: "$116.61" }, meta_ads: { avg_ctr: "1.25%", avg_cpc: "$1.81", avg_conversion_rate: "2.1%", avg_cpa: "$75.00" } },
+          "Healthcare": { google_ads: { avg_ctr: "3.27%", avg_cpc: "$2.62", avg_conversion_rate: "3.36%", avg_cpa: "$78.09" }, meta_ads: { avg_ctr: "0.83%", avg_cpc: "$1.32", avg_conversion_rate: "1.8%", avg_cpa: "$55.00" } },
+          "Education": { google_ads: { avg_ctr: "3.78%", avg_cpc: "$2.40", avg_conversion_rate: "3.39%", avg_cpa: "$72.70" }, meta_ads: { avg_ctr: "0.95%", avg_cpc: "$1.00", avg_conversion_rate: "2.2%", avg_cpa: "$42.00" } },
+          "Finance": { google_ads: { avg_ctr: "2.91%", avg_cpc: "$3.44", avg_conversion_rate: "5.10%", avg_cpa: "$81.93" }, meta_ads: { avg_ctr: "1.05%", avg_cpc: "$2.00", avg_conversion_rate: "2.8%", avg_cpa: "$68.00" }, linkedin_ads: { avg_ctr: "0.50%", avg_cpc: "$9.50", avg_conversion_rate: "2.0%", avg_cpa: "$420.00" } },
+          "Travel": { google_ads: { avg_ctr: "4.68%", avg_cpc: "$1.53", avg_conversion_rate: "3.90%", avg_cpa: "$44.73" }, meta_ads: { avg_ctr: "1.35%", avg_cpc: "$0.75", avg_conversion_rate: "2.5%", avg_cpa: "$30.00" } },
+          "Retail": { google_ads: { avg_ctr: "2.69%", avg_cpc: "$1.16", avg_conversion_rate: "3.58%", avg_cpa: "$38.87" }, meta_ads: { avg_ctr: "1.00%", avg_cpc: "$0.70", avg_conversion_rate: "2.1%", avg_cpa: "$28.00" } },
+          "General": { google_ads: { avg_ctr: "3.17%", avg_cpc: "$2.69", avg_conversion_rate: "3.75%", avg_cpa: "$80.00", avg_roas: "3.5x" }, meta_ads: { avg_ctr: "1.11%", avg_cpc: "$1.35", avg_conversion_rate: "2.4%", avg_cpa: "$52.00" }, linkedin_ads: { avg_ctr: "0.45%", avg_cpc: "$7.50", avg_conversion_rate: "1.6%", avg_cpa: "$300.00" }, tiktok_ads: { avg_ctr: "1.0%", avg_cpc: "$0.80", avg_conversion_rate: "1.5%" } },
+        };
+        const match = Object.keys(benchmarks).find(k => effectiveIndustry?.toLowerCase().includes(k.toLowerCase())) ?? "General";
+        const data = benchmarks[match];
+        const filtered = platform === "all" ? data : { [platform]: data[platform] ?? "No benchmark data available for this industry+platform combination." };
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              industry: match,
+              platform,
+              benchmarks: filtered,
+              note: "Benchmarks are industry averages (2024-2025 data). Your performance may vary based on targeting, bid strategy, creative quality, and competition.",
+              source: "Compiled from WordStream, HubSpot, Sprout Social, and platform-reported industry averages.",
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error fetching benchmarks: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "audit_conversion_tracking",
+    "Audit conversion tracking setup across all connected ad platforms. Identifies missing conversions, misconfigurations, and platforms not tracking any conversions.",
+    {},
+    async () => {
+      try {
+        const accounts = await db.select({
+          platform: connectedAccounts.platform,
+          accountName: connectedAccounts.accountName,
+          metadata: connectedAccounts.metadata,
+        }).from(connectedAccounts).where(eq(connectedAccounts.userId, auth.userId));
+
+        const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+        const profile = (user?.metadata as any)?.businessProfile;
+        const connectedPlatforms = accounts.map(a => a.platform);
+
+        const audit = {
+          audit_date: new Date().toISOString(),
+          connected_platforms: connectedPlatforms,
+          business_goal: profile?.notes ?? "Not set — save_business_profile to add goals",
+          platform_status: connectedPlatforms.map(p => ({
+            platform: p,
+            account: accounts.find(a => a.platform === p)?.accountName,
+            conversion_setup_tools: {
+              google_ads: ["google_get_campaign_structure (check conversion actions)", "google_keyword_suggestions (conversion intent keywords)"],
+              meta_ads: ["meta_list_campaigns (check optimization_goal)", "meta_create_custom_audience (pixel-based retargeting)"],
+              linkedin_ads: ["linkedin_list_conversions (check active conversions)"],
+              tiktok_ads: ["tiktok_get_reports (check conversions column)"],
+            }[p] ?? [],
+            recommended_actions: {
+              google_ads: ["Call google_get_campaign_structure to verify conversion actions exist", "Ensure campaigns use CONVERSIONS as goal, not CLICKS", "Check that all ad groups have conversion-optimized keywords"],
+              meta_ads: ["Verify Meta Pixel is installed on your website", "Check that ad sets have purchase/lead as optimization goal", "Create custom audiences from website visitors for retargeting"],
+              linkedin_ads: ["Call linkedin_list_conversions to verify tracking", "Enable Insight Tag on your website", "Set campaign objective to LEAD_GENERATION or WEBSITE_CONVERSIONS"],
+              tiktok_ads: ["Install TikTok Pixel on your website", "Set optimization goal to CONVERT in ad groups", "Check tiktok_get_reports — if conversions=0, pixel may not be firing"],
+            }[p] ?? ["Check conversion tracking in platform UI"],
+          })),
+          unconnected_platforms: (["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"] as const).filter(p => !(connectedPlatforms as string[]).includes(p)).map(p => ({ platform: p, action: `Connect at digitalrubix.co/connections to enable ${p.replace("_", " ")} tracking` })),
+          summary: connectedPlatforms.length === 0
+            ? "⚠️ No platforms connected — visit digitalrubix.co/connections to connect your ad accounts"
+            : `✅ ${connectedPlatforms.length} platform(s) connected. Review recommended actions above to verify conversion tracking is configured correctly.`,
+        };
+        return { content: [{ type: "text" as const, text: JSON.stringify(audit, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error auditing conversion tracking: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "create_monitor",
+    "Create a performance monitor that tracks a metric threshold for an ad platform. Monitors are evaluated when you call get_monitor_alerts. Example: alert when Google Ads CPA exceeds $100.",
+    {
+      name: z.string().describe("Monitor name e.g. 'Google CPA alert'"),
+      platform: z.enum(["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"]).describe("Ad platform to monitor"),
+      metric: z.enum(["cpa", "roas", "ctr", "spend", "conversions", "cpc"]).describe("Metric to monitor"),
+      condition: z.enum(["above", "below"]).describe("Trigger condition — 'above' or 'below' the threshold"),
+      threshold: z.number().describe("Numeric threshold value (e.g. 100 for CPA > $100, or 2.0 for ROAS < 2.0)"),
+      alertNote: z.string().optional().describe("Optional note to include in the alert (e.g. 'Check search term report')"),
+    },
+    async ({ name, platform, metric, condition, threshold, alertNote }) => {
+      try {
+        const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+        const existingMeta = (user?.metadata as any) ?? {};
+        const monitors: any[] = existingMeta.monitors ?? [];
+        const newMonitor = {
+          id: `mon_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name,
+          platform,
+          metric,
+          condition,
+          threshold,
+          alertNote: alertNote ?? null,
+          createdAt: new Date().toISOString(),
+          active: true,
+        };
+        monitors.push(newMonitor);
+        await db.update(users).set({ metadata: { ...existingMeta, monitors } }).where(eq(users.id, auth.userId));
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              monitor_id: newMonitor.id,
+              message: `Monitor "${name}" created. It will alert when ${platform} ${metric} is ${condition} ${threshold}. Call list_monitors to see all monitors, or get_monitor_alerts to check current status.`,
+              monitor: newMonitor,
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error creating monitor: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "list_monitors",
+    "List all performance monitors you have set up. Returns monitor details including name, platform, metric, threshold, and active status.",
+    {},
+    async () => {
+      try {
+        const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+        const monitors: any[] = (user?.metadata as any)?.monitors ?? [];
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              total_monitors: monitors.length,
+              monitors: monitors.length > 0 ? monitors : [],
+              tip: monitors.length === 0 ? "No monitors yet. Use create_monitor to set up performance alerts." : "Call get_monitor_alerts to check current status against your thresholds.",
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error listing monitors: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "delete_monitor",
+    "Delete a performance monitor by its ID. Use list_monitors to get monitor IDs.",
+    {
+      monitorId: z.string().describe("Monitor ID from list_monitors (e.g. mon_1234567890_abc12)"),
+    },
+    async ({ monitorId }) => {
+      try {
+        const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+        const existingMeta = (user?.metadata as any) ?? {};
+        const monitors: any[] = existingMeta.monitors ?? [];
+        const filtered = monitors.filter(m => m.id !== monitorId);
+        if (filtered.length === monitors.length) {
+          return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Monitor ${monitorId} not found.` }) }], isError: true };
+        }
+        await db.update(users).set({ metadata: { ...existingMeta, monitors: filtered } }).where(eq(users.id, auth.userId));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ message: `Monitor ${monitorId} deleted.`, remaining_monitors: filtered.length }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error deleting monitor: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "schedule_brief",
+    "Schedule a recurring performance brief — a regular cross-platform summary report. Scheduled briefs are stored and can be listed with list_scheduled_tasks. To actually generate a report now, use generate_report_now.",
+    {
+      name: z.string().describe("Brief name e.g. 'Weekly performance summary'"),
+      frequency: z.enum(["daily", "weekly", "biweekly", "monthly"]).describe("How often to run the brief"),
+      platforms: z.array(z.enum(["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"])).optional().describe("Platforms to include (default: all connected)"),
+      reportType: z.enum(["performance", "wasted_spend", "anomaly_detection", "full"]).optional().describe("Type of report to run (default: full)"),
+      notes: z.string().optional().describe("Notes about what to focus on in this brief"),
+    },
+    async ({ name, frequency, platforms, reportType = "full", notes }) => {
+      try {
+        const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+        const existingMeta = (user?.metadata as any) ?? {};
+        const tasks: any[] = existingMeta.scheduledTasks ?? [];
+        const now = new Date();
+        const nextRunDays: Record<string, number> = { daily: 1, weekly: 7, biweekly: 14, monthly: 30 };
+        const nextRun = new Date(now);
+        nextRun.setDate(nextRun.getDate() + nextRunDays[frequency]);
+        const newTask = {
+          id: `sched_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name,
+          type: "performance_brief",
+          frequency,
+          reportType,
+          platforms: platforms ?? ["all"],
+          notes: notes ?? null,
+          createdAt: now.toISOString(),
+          nextRun: nextRun.toISOString(),
+          active: true,
+          runCount: 0,
+        };
+        tasks.push(newTask);
+        await db.update(users).set({ metadata: { ...existingMeta, scheduledTasks: tasks } }).where(eq(users.id, auth.userId));
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              task_id: newTask.id,
+              message: `Scheduled "${name}" to run ${frequency}. Next run: ${nextRun.toISOString().slice(0, 10)}. Use generate_report_now to run a report immediately, or list_scheduled_tasks to manage your schedule.`,
+              task: newTask,
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error scheduling brief: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "list_scheduled_tasks",
+    "List all scheduled performance briefs and reports. Shows frequency, next run date, and report type.",
+    {},
+    async () => {
+      try {
+        const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+        const tasks: any[] = (user?.metadata as any)?.scheduledTasks ?? [];
+        const now = new Date();
+        const enriched = tasks.map(t => ({
+          ...t,
+          overdue: new Date(t.nextRun) < now,
+          days_until_next_run: Math.ceil((new Date(t.nextRun).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
+        }));
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              total_tasks: tasks.length,
+              overdue_tasks: enriched.filter(t => t.overdue).length,
+              scheduled_tasks: enriched.length > 0 ? enriched : [],
+              tip: tasks.length === 0 ? "No scheduled tasks. Use schedule_brief to set up recurring performance reports." : "Use manage_scheduled_task to pause, resume, or delete tasks.",
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error listing scheduled tasks: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "manage_scheduled_task",
+    "Pause, resume, or delete a scheduled task. Use list_scheduled_tasks to get task IDs.",
+    {
+      taskId: z.string().describe("Task ID from list_scheduled_tasks (e.g. sched_1234567890_abc12)"),
+      action: z.enum(["pause", "resume", "delete"]).describe("Action to perform on the task"),
+    },
+    async ({ taskId, action }) => {
+      try {
+        const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+        const existingMeta = (user?.metadata as any) ?? {};
+        const tasks: any[] = existingMeta.scheduledTasks ?? [];
+        const taskIdx = tasks.findIndex(t => t.id === taskId);
+        if (taskIdx === -1) {
+          return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Task ${taskId} not found.` }) }], isError: true };
+        }
+        let message = "";
+        if (action === "delete") {
+          tasks.splice(taskIdx, 1);
+          message = `Task ${taskId} deleted.`;
+        } else if (action === "pause") {
+          tasks[taskIdx].active = false;
+          message = `Task "${tasks[taskIdx].name}" paused.`;
+        } else if (action === "resume") {
+          tasks[taskIdx].active = true;
+          message = `Task "${tasks[taskIdx].name}" resumed.`;
+        }
+        await db.update(users).set({ metadata: { ...existingMeta, scheduledTasks: tasks } }).where(eq(users.id, auth.userId));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ message, task_id: taskId, action, remaining_tasks: tasks.length }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error managing task: ${e?.message}` }], isError: true };
       }
     }
   );

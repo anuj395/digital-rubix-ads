@@ -3,7 +3,7 @@ name: digital-rubix-ads
 description: Manage ad campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server. Use when the user wants to analyze performance, research keywords, create campaigns, optimize budgets, manage audiences, or audit ad accounts.
 ---
 
-Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (94 tools covering Google Search/PMax/Display/Demand Gen, Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/carousel/app campaigns).
+Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (121 tools covering Google Search/PMax/Display/Demand Gen/YouTube, Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, and anomaly detection across all 4 platforms).
 
 ## When to Use This Skill
 
@@ -372,7 +372,7 @@ Workflow:
 
 ## Tool Reference
 
-### Google Ads Tools (36 tools)
+### Google Ads Tools (42 tools)
 
 **Account Management:**
 - `google_list_accounts` — list all Google Ads accounts accessible via your token
@@ -425,13 +425,23 @@ Workflow:
 
 **PMax:**
 - `google_add_pmax_search_themes` — add search themes to PMax asset group
+- `google_get_pmax_search_themes` — get current search themes and search term insights for a PMax campaign
+- `google_remove_pmax_search_themes` — remove search theme signals from PMax asset group
+- `google_add_pmax_audience_signal` — add audience signal to PMax asset group (helps AI target ideal customers)
+
+**YouTube:**
+- `google_create_youtube_campaign` — create a YouTube in-stream video campaign
+
+**Ad Management:**
+- `google_list_ads` — list all ads with copy, status, approval status, and performance metrics
+- `google_add_structured_snippets` — add structured snippet extensions (Services, Types, Brands, etc.)
 
 **Ad Suggestions:**
 - `google_suggest_ad_content` — generate headline/description suggestions for RSA
 
 ---
 
-### Meta Ads Tools (25 tools)
+### Meta Ads Tools (27 tools)
 
 **Account & Info:**
 - `meta_get_account_info` — **call first** — returns currency, timezone, pixels, pages. Essential before showing any budget values.
@@ -469,10 +479,12 @@ Workflow:
 - `meta_analyze_wasted_spend` — find ad sets with high spend and zero conversions
 - `meta_detect_creative_fatigue` — frequency vs CTR fatigue analysis
 - `meta_optimize_placements` — placement-level performance breakdown
+- `meta_get_audience_insights` — demographic breakdown by age, gender, region, or country
+- `meta_list_ads` — list all ads with creative type, status, and performance metrics
 
 ---
 
-### LinkedIn Ads Tools (17 tools)
+### LinkedIn Ads Tools (20 tools)
 
 **Campaign Management:**
 - `linkedin_list_campaigns` — list campaigns with status and metrics
@@ -504,10 +516,13 @@ Workflow:
 - `linkedin_list_conversions` — list conversion tracking rules
 - `linkedin_get_audience_insights` — demographic breakdown of campaign audience
 - `linkedin_analyze_creative_performance` — compare performance across creatives
+- `linkedin_enable_campaign` — resume (enable) a paused campaign
+- `linkedin_analyze_wasted_spend` — find campaigns with high spend and zero conversions
+- `linkedin_detect_creative_fatigue` — identify creatives with declining CTR over time
 
 ---
 
-### TikTok Ads Tools (11 tools)
+### TikTok Ads Tools (18 tools)
 
 **Campaign Management:**
 - `tiktok_list_campaigns` — list all campaigns
@@ -526,15 +541,38 @@ Workflow:
 - `tiktok_upload_asset` — upload video or image asset
 - `tiktok_search_location` — search for geo targeting options
 
+**Analytics & Optimization:**
+- `tiktok_get_ad_performance` — ad-level performance (individual ad metrics, top/bottom performers)
+- `tiktok_analyze_wasted_spend` — find campaigns with high spend and zero conversions
+- `tiktok_detect_creative_fatigue` — identify ads with declining CTR over time
+- `tiktok_get_audience_insights` — demographic breakdown by age, gender, or country
+- `tiktok_analyze_geo_performance` — performance by country/region with ROI analysis
+- `tiktok_explain_anomaly` — detect unusual metric changes vs previous period
+- `tiktok_optimize_budget` — recommend budget shifts from underperformers to top performers
+
 ---
 
-### Account & Utility Tools (5 tools)
+### Account & Utility Tools (14 tools)
 
+**Account & Usage:**
+- `echo_test` — connectivity test, verify MCP server is responding
 - `get_connections_status` — check which platforms are connected, connection health
 - `get_usage_status` — check tool call quota, plan limits, recent calls
 - `get_business_profile` — retrieve saved business context (industry, audience, currency, brand voice)
 - `save_business_profile` — save business context for use across all campaigns
 - `generate_report_now` — generate cross-platform performance report for a date range
+- `get_benchmark_context` — get industry benchmark CTR/CPC/CPA/ROAS to compare your performance
+- `audit_conversion_tracking` — audit conversion tracking setup across all connected platforms
+
+**Monitoring & Alerts:**
+- `create_monitor` — create a metric threshold alert (e.g. alert when CPA > $100)
+- `list_monitors` — list all active monitors
+- `delete_monitor` — delete a monitor by ID
+
+**Scheduling:**
+- `schedule_brief` — schedule a recurring performance brief (daily/weekly/monthly)
+- `list_scheduled_tasks` — list all scheduled tasks with next run dates
+- `manage_scheduled_task` — pause, resume, or delete a scheduled task
 
 ---
 
