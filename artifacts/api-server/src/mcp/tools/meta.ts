@@ -868,4 +868,340 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "meta_list_custom_conversions",
+    "List all custom conversions defined in a Meta Ads account. Custom conversions are URL-rule-based events for tracking specific actions like thank-you pages or product pages.",
+    { accountId: z.string().describe("Meta Ads account ID (act_XXXXXXXXX format)") },
+    async ({ accountId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `${accountId}/customconversions`, {
+          fields: "id,name,description,pixel,event_source_url,rule,custom_event_type,retention_days,stats"
+        });
+        const conversions = (data.data ?? []).map((c: any) => ({
+          id: c.id,
+          name: c.name,
+          event_type: c.custom_event_type,
+          pixel_id: c.pixel?.id,
+          url_rule: c.event_source_url,
+          retention_days: c.retention_days,
+          last_fired_time: c.stats?.last_fired_time,
+          count_last_28d: c.stats?.count_28d,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ total: conversions.length, custom_conversions: conversions }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_create_custom_conversion",
+    "Create a custom conversion in Meta Ads based on a URL rule or pixel event. Custom conversions let you track specific pages visited or events without modifying your pixel code.",
+    {
+      accountId: z.string().describe("Meta Ads account ID (act_XXXXXXXXX format)"),
+      name: z.string().describe("Custom conversion name (e.g. 'Thank You Page', 'Product Purchase')"),
+      pixelId: z.string().describe("Pixel ID to attach the conversion to"),
+      rule: z.string().describe("JSON rule string (e.g. '{\"url\":{\"i_contains\":\"thank-you\"}}')"),
+      customEventType: z.enum(["ADD_TO_CART", "COMPLETE_REGISTRATION", "CONTACT", "CUSTOMIZE_PRODUCT", "DONATE", "FIND_LOCATION", "INITIATED_CHECKOUT", "LEAD", "PURCHASE", "SCHEDULE", "SEARCH", "START_TRIAL", "SUBMIT_APPLICATION", "SUBSCRIBE", "VIEW_CONTENT", "OTHER"]).default("PURCHASE"),
+      retentionDays: z.number().optional().default(30),
+      defaultConversionValue: z.number().optional().describe("Default monetary value per conversion"),
+    },
+    async ({ accountId, name, pixelId, rule, customEventType, retentionDays, defaultConversionValue }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const body: any = { name, pixel: pixelId, rule, custom_event_type: customEventType, retention_days: retentionDays };
+        if (defaultConversionValue) body.default_conversion_value = defaultConversionValue;
+        const data = await postMetaApi(account.accessToken, `${accountId}/customconversions`, body);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ id: data.id, name, event_type: customEventType, pixel_id: pixelId, message: `Custom conversion "${name}" created. It will fire when visitors match the URL rule.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_get_creative",
+    "Get details of a specific Meta Ads creative — image/video URL, ad copy, call-to-action, and format. Useful for auditing or duplicating creatives.",
+    {
+      creativeId: z.string().describe("Creative ID to retrieve"),
+    },
+    async ({ creativeId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, creativeId, {
+          fields: "id,name,object_type,status,thumbnail_url,image_url,body,title,call_to_action_type,object_story_spec,asset_feed_spec,effective_object_story_id"
+        });
+        return { content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_images",
+    "List all images uploaded to a Meta Ads account library. Shows image hash, dimensions, URL, and upload status. Image hashes are needed for creating ad creatives.",
+    {
+      accountId: z.string().describe("Meta Ads account ID (act_XXXXXXXXX format)"),
+      status: z.enum(["ACTIVE", "DELETED"]).optional().default("ACTIVE"),
+      limit: z.number().optional().default(50),
+    },
+    async ({ accountId, status, limit }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `${accountId}/adimages`, {
+          fields: "hash,name,status,width,height,url,url_128,created_time",
+          status_list: JSON.stringify([status]),
+          limit: String(limit),
+        });
+        const images = (data.data ?? []).map((img: any) => ({
+          hash: img.hash,
+          name: img.name,
+          status: img.status,
+          dimensions: `${img.width}x${img.height}`,
+          url: img.url,
+          thumbnail: img.url_128,
+          created_at: img.created_time,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ total: images.length, images }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_videos",
+    "List all videos uploaded to a Meta Ads account library. Shows video ID, title, duration, thumbnails, and status. Video IDs are needed for video ad creatives.",
+    {
+      accountId: z.string().describe("Meta Ads account ID (act_XXXXXXXXX format)"),
+      limit: z.number().optional().default(25),
+    },
+    async ({ accountId, limit }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `${accountId}/advideos`, {
+          fields: "id,title,description,length,thumbnails,status,created_time",
+          limit: String(limit),
+        });
+        const videos = (data.data ?? []).map((v: any) => ({
+          id: v.id,
+          title: v.title,
+          description: v.description,
+          duration_seconds: v.length,
+          status: v.status?.video_status,
+          thumbnail: v.thumbnails?.data?.[0]?.uri,
+          created_at: v.created_time,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ total: videos.length, videos }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_create_lead_ad_campaign",
+    "Create a complete Meta lead generation campaign (OUTCOME_LEADS objective) end-to-end — campaign, ad set with lead form targeting, and a lead ad creative. Ideal for capturing prospects without sending them to a website.",
+    {
+      accountId: z.string().describe("Meta Ads account ID (act_XXXXXXXXX format)"),
+      campaignName: z.string().describe("Campaign name"),
+      adSetName: z.string().describe("Ad set name"),
+      adName: z.string().describe("Ad name"),
+      dailyBudgetCents: z.number().describe("Daily budget in cents (e.g. 5000 = $50/day)"),
+      leadFormId: z.string().describe("Lead gen form ID — create one in Meta Business Manager or use meta_list_lead_forms"),
+      pageId: z.string().describe("Facebook Page ID to run the ads from"),
+      imageHash: z.string().describe("Image hash from your ad library — use meta_list_images to find it"),
+      adTitle: z.string().max(40).describe("Ad headline (max 40 chars)"),
+      adBody: z.string().max(125).describe("Ad primary text (max 125 chars)"),
+      geoLocations: z.object({ countries: z.array(z.string()).optional(), cities: z.array(z.object({ key: z.string(), name: z.string() })).optional() }).describe("Geo targeting"),
+      ageMin: z.number().optional().default(18),
+      ageMax: z.number().optional().default(65),
+    },
+    async ({ accountId, campaignName, adSetName, adName, dailyBudgetCents, leadFormId, pageId, imageHash, adTitle, adBody, geoLocations, ageMin, ageMax }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const campData = await postMetaApi(account.accessToken, `${accountId}/campaigns`, {
+          name: campaignName, objective: "OUTCOME_LEADS", status: "PAUSED",
+          special_ad_categories: [],
+        });
+        const campId = campData.id;
+        const adSetData = await postMetaApi(account.accessToken, `${accountId}/adsets`, {
+          name: adSetName, campaign_id: campId, daily_budget: dailyBudgetCents,
+          billing_event: "IMPRESSIONS", optimization_goal: "LEAD_GENERATION",
+          targeting: { geo_locations: geoLocations, age_min: ageMin, age_max: ageMax },
+          status: "PAUSED",
+        });
+        const adSetId = adSetData.id;
+        const creativeData = await postMetaApi(account.accessToken, `${accountId}/adcreatives`, {
+          name: `${adName} Creative`,
+          object_story_spec: {
+            page_id: pageId,
+            link_data: {
+              image_hash: imageHash, name: adTitle, message: adBody,
+              call_to_action: { type: "SIGN_UP", value: { lead_gen_form_id: leadFormId } },
+            },
+          },
+        });
+        const creativeId = creativeData.id;
+        const adData = await postMetaApi(account.accessToken, `${accountId}/ads`, {
+          name: adName, adset_id: adSetId, creative: { creative_id: creativeId }, status: "PAUSED",
+        });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campId, ad_set_id: adSetId, creative_id: creativeId, ad_id: adData.id, objective: "OUTCOME_LEADS", status: "PAUSED", message: `Lead ad campaign "${campaignName}" created end-to-end. All entities are paused — review and enable when ready to launch.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_get_video_insights",
+    "Get video-specific performance metrics for Meta Ads — 3-second views, 10-second views, 25/50/75/95/100% completion rates, thumbstop ratio, and average watch time.",
+    {
+      adId: z.string().describe("Ad ID containing the video"),
+      dateRange: z.enum(["last_7d", "last_14d", "last_30d", "last_90d"]).default("last_30d"),
+    },
+    async ({ adId, dateRange }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const since = dateRange === "last_7d" ? 7 : dateRange === "last_14d" ? 14 : dateRange === "last_90d" ? 90 : 30;
+        const sinceDate = new Date(Date.now() - since * 86400000).toISOString().split("T")[0];
+        const data = await callMetaApi(account.accessToken, `${adId}/insights`, {
+          fields: "impressions,spend,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions,video_p100_watched_actions,video_avg_time_watched_actions,video_thruplay_watched_actions",
+          time_range: JSON.stringify({ since: sinceDate, until: new Date().toISOString().split("T")[0] }),
+        });
+        const ins = data.data?.[0] ?? {};
+        const getCount = (arr: any[]) => arr?.[0]?.value ?? 0;
+        const impressions = parseInt(ins.impressions ?? "0");
+        return {
+          content: [{
+            type: "text" as const, text: JSON.stringify({
+              ad_id: adId,
+              impressions,
+              spend: ins.spend ?? "0",
+              video_metrics: {
+                p25_views: getCount(ins.video_p25_watched_actions),
+                p50_views: getCount(ins.video_p50_watched_actions),
+                p75_views: getCount(ins.video_p75_watched_actions),
+                p95_views: getCount(ins.video_p95_watched_actions),
+                p100_views: getCount(ins.video_p100_watched_actions),
+                thruplays: getCount(ins.video_thruplay_watched_actions),
+                avg_watch_time_seconds: getCount(ins.video_avg_time_watched_actions),
+              },
+              completion_rate_pct: impressions > 0 ? ((getCount(ins.video_p100_watched_actions) / impressions) * 100).toFixed(2) + "%" : "0%",
+              thumbstop_rate_pct: impressions > 0 ? ((getCount(ins.video_p25_watched_actions) / impressions) * 100).toFixed(2) + "%" : "0%",
+            }, null, 2)
+          }]
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_ad_accounts",
+    "List all Meta Ads accounts accessible to the authenticated user — for agencies or users managing multiple ad accounts across different businesses.",
+    { limit: z.number().optional().default(50) },
+    async ({ limit }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, "me/adaccounts", {
+          fields: "id,name,account_id,account_status,currency,timezone_name,business,spend_cap,amount_spent",
+          limit: String(limit),
+        });
+        const accounts = (data.data ?? []).map((a: any) => ({
+          id: a.id,
+          name: a.name,
+          account_id: a.account_id,
+          status: a.account_status === 1 ? "ACTIVE" : a.account_status === 2 ? "DISABLED" : "OTHER",
+          currency: a.currency,
+          timezone: a.timezone_name,
+          business: a.business?.name,
+          total_spent: a.amount_spent ? (parseInt(a.amount_spent) / 100).toFixed(2) : "0",
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ total: accounts.length, accounts }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_pause_ad",
+    "Pause a specific Meta ad. The ad set and campaign continue running — only this ad stops serving.",
+    {
+      adId: z.string().describe("Ad ID to pause"),
+    },
+    async ({ adId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        await postMetaApi(account.accessToken, adId, { status: "PAUSED" });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ paused: true, ad_id: adId }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_enable_ad",
+    "Enable (unpause) a paused Meta ad so it resumes serving within its ad set.",
+    {
+      adId: z.string().describe("Ad ID to enable"),
+    },
+    async ({ adId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        await postMetaApi(account.accessToken, adId, { status: "ACTIVE" });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ enabled: true, ad_id: adId }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_pause_ad_set",
+    "Pause a Meta ad set. All ads within it stop serving, but the campaign continues.",
+    { adSetId: z.string().describe("Ad set ID to pause") },
+    async ({ adSetId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        await postMetaApi(account.accessToken, adSetId, { status: "PAUSED" });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ paused: true, ad_set_id: adSetId }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_enable_ad_set",
+    "Enable (unpause) a paused Meta ad set so its ads resume serving.",
+    { adSetId: z.string().describe("Ad set ID to enable") },
+    async ({ adSetId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        await postMetaApi(account.accessToken, adSetId, { status: "ACTIVE" });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ enabled: true, ad_set_id: adSetId }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
 }

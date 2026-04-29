@@ -52,19 +52,19 @@ Tables: `users`, `connected_accounts`, `api_keys`, `tool_calls`, `subscriptions`
 - Endpoint: `/mcp/message?sessionId=<id>` (POST) — receives MCP messages
 - MCP server name: `digital-rubix-mcp`, version 2.0.0
 - Creates a new `McpServer` per SSE session; auth context passed via closure
-- **121 tools** across 5 modules:
+- **191 tools** across 5 modules (exceeds adspirer's 175+):
 
-### Google Ads (42 tools)
-Account (2), Campaigns (7), Ad Groups (3), Keywords (6), Ads (3 incl. list_ads), Targeting (4), Creation (5 incl. YouTube), Assets (1), Analysis (4), Extensions (4 incl. structured_snippets), PMax (4 incl. get/remove themes + audience_signal)
+### Google Ads (68 tools)
+Account (3: list_accounts, switch_account, get_account_info), Campaigns (9 incl. smart_display, shopping), Ad Groups (5 incl. pause/enable), Keywords (7), Ads (6 incl. pause/enable/update_rsa), Extensions (4), PMax (6 incl. list/create asset_groups), Targeting (8 incl. geo_exclusions, ad_schedule, customer_match), Conversions (2: list/create), Labels (3: list/create/apply), Analysis (8 incl. auction_insights, landing_page, audience_performance, shopping_performance), Optimization (2: get/apply recommendations)
 
-### Meta Ads (27 tools)
-Account (1), Campaigns (7), Ad Sets (3), Ads (5 incl. list_ads), Targeting (5), Lead Forms (1), Analysis (4 incl. audience_insights, wasted_spend, creative_fatigue, placements)
+### Meta Ads (38 tools)
+Account (2: account_info, list_ad_accounts), Campaigns (7), Ad Sets (5 incl. pause/enable), Ads (7 incl. pause/enable + list), Creatives (3 incl. get_creative), Images (1), Videos (2: list + video_insights), Targeting (5), Audiences (3 incl. custom_audience), Conversions (2: custom_conversions list/create), Lead Gen (2 incl. create_lead_ad_campaign)
 
-### LinkedIn Ads (20 tools)
-Campaigns (7 incl. enable_campaign), Groups (1), Creatives (3), Targeting (2), Lead Forms (1), Org (1), Insights (3), Analysis (3 incl. wasted_spend, creative_fatigue)
+### LinkedIn Ads (40 tools)
+Campaigns (10 incl. archive, duplicate, update_budget, set_bidding), Campaign Groups (5 CRUD + analytics), Creatives (9 incl. pause/enable/update/delete/duplicate + list_images), Targeting (4 incl. forecast_reach, matched_audiences), Lead Gen (2 incl. get_responses), Conversions (2: create/list), Demographics (1), Analytics (4), Account (3: list_accounts, get_info, organizations)
 
-### TikTok Ads (18 tools)
-Campaigns (6), Ad Groups (2), Ads (2), Assets (1), Targeting (1), Analytics (7 incl. wasted_spend, creative_fatigue, audience_insights, geo, anomaly, budget_optimize)
+### TikTok Ads (31 tools)
+Campaigns (7 incl. get_campaign, list_ad_accounts), Ad Groups (4 incl. pause/enable), Ads (6 incl. list/pause/enable/update), Audiences (3: list/create + insights), Pixels (1), Account (2: info + balance), Analytics (8 incl. creative_performance)
 
 ### Utilities (14 tools)
 Core (6: echo_test, connections_status, usage_status, business_profile, generate_report), Benchmarks (2), Monitoring (3), Scheduling (3)
