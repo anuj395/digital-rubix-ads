@@ -443,30 +443,6 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
   );
 
   server.tool(
-    "meta_list_ads",
-    "List all ads under a Meta ad account, ad set, or campaign. Claude needs this to give users a full picture of what is running before making changes.",
-    {
-      accountId: z.string().describe("Meta ad account ID"),
-      adSetId: z.string().optional().describe("Filter by ad set ID"),
-      campaignId: z.string().optional().describe("Filter by campaign ID"),
-      statusFilter: z.enum(["ALL", "ACTIVE", "PAUSED"]).default("ALL"),
-    },
-    async ({ accountId, adSetId, campaignId, statusFilter }) => {
-      const account = await getMetaAccount(auth.userId);
-      if (!account) return noAccount();
-      try {
-        const endpoint = adSetId ? `${adSetId}/ads` : campaignId ? `${campaignId}/ads` : `${accountId}/ads`;
-        const params: Record<string, string> = { fields: "id,name,status,creative{id},adset_id,campaign_id,delivery_status" };
-        if (statusFilter !== "ALL") params.effective_status = JSON.stringify([statusFilter]);
-        const data = await callMetaApi(account.accessToken, endpoint, params);
-        return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
-      } catch (e: any) {
-        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
-      }
-    }
-  );
-
-  server.tool(
     "meta_duplicate",
     "Duplicate a Meta campaign, ad set, or ad. Preserves all settings. For campaigns, also duplicates all child ad sets and ads.",
     {
