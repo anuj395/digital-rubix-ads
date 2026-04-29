@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Copy, Check, ExternalLink, BookOpen, Cpu } from "lucide-react";
+import { Copy, Check, ExternalLink, BookOpen, Cpu, Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const CLAUDE_SKILL = `---
@@ -377,6 +377,16 @@ export default function SetupPage() {
     setTimeout(() => setCopied(null), 2000);
   };
 
+  const downloadSkill = () => {
+    const blob = new Blob([CLAUDE_SKILL], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "digital-rubix-skill.md";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const client = AI_CLIENTS.find((c) => c.id === selected)!;
   const snippet = client.configSnippet ? client.configSnippet(mcpUrl, isKeyAvailable ? `${apiKey.keyPrefix}...` : "YOUR_API_KEY") : null;
 
@@ -590,18 +600,28 @@ export default function SetupPage() {
                   <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
                     Skill content ({CLAUDE_SKILL.split("\n").length} lines · {(CLAUDE_SKILL.length / 1024).toFixed(1)} KB)
                   </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => copy(CLAUDE_SKILL, "skill")}
-                    className="flex items-center gap-2 h-8"
-                  >
-                    {copied === "skill" ? (
-                      <><Check className="w-3.5 h-3.5 text-green-500" /> Copied!</>
-                    ) : (
-                      <><Copy className="w-3.5 h-3.5" /> Copy Skill</>
-                    )}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={downloadSkill}
+                      className="flex items-center gap-2 h-8"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Download .md
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => copy(CLAUDE_SKILL, "skill")}
+                      className="flex items-center gap-2 h-8"
+                    >
+                      {copied === "skill" ? (
+                        <><Check className="w-3.5 h-3.5 text-green-500" /> Copied!</>
+                      ) : (
+                        <><Copy className="w-3.5 h-3.5" /> Copy Skill</>
+                      )}
+                    </Button>
+                  </div>
                 </div>
                 <div className="relative rounded-lg border bg-muted/30 overflow-hidden">
                   <textarea
