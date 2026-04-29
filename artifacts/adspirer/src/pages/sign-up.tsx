@@ -43,7 +43,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export default function SignUpPage() {
-  const { signUp } = useAuth();
+  const { signUp, user, loading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -57,6 +57,10 @@ export default function SignUpPage() {
     const errKey = params.get("error");
     if (errKey && ERROR_MESSAGES[errKey]) setError(ERROR_MESSAGES[errKey]);
   }, []);
+
+  useEffect(() => {
+    if (!authLoading && user) setLocation("/dashboard");
+  }, [user, authLoading, setLocation]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

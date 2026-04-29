@@ -1,5 +1,4 @@
 import { useState, useMemo } from "react";
-import { Layout } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon } from "@/components/platform-icons";
@@ -365,7 +364,6 @@ export default function PromptsPage() {
   const totalPrompts = PLATFORMS.reduce((a, p) => a + p.prompts.length, 0);
 
   return (
-    <Layout>
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
@@ -480,6 +478,5 @@ export default function PromptsPage() {
           </div>
         )}
       </div>
-    </Layout>
   );
 }

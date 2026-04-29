@@ -46,7 +46,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export default function SignInPage() {
-  const { signIn } = useAuth();
+  const { signIn, user, loading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,6 +59,10 @@ export default function SignInPage() {
     const errKey = params.get("error");
     if (errKey && ERROR_MESSAGES[errKey]) setError(ERROR_MESSAGES[errKey]);
   }, []);
+
+  useEffect(() => {
+    if (!authLoading && user) setLocation("/dashboard");
+  }, [user, authLoading, setLocation]);
 
   const getRedirectTarget = () => {
     const params = new URLSearchParams(window.location.search);

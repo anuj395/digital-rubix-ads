@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Zap, ChevronDown, Menu, X } from "lucide-react";
+import { Zap, ChevronDown, Menu, X, LayoutDashboard } from "lucide-react";
+import { useAuth } from "@/context/auth";
 
 const DOCS_LINKS = [
   { label: "Introduction", href: "/docs" },
@@ -49,11 +50,13 @@ function NavDropdown({ label, items }: { label: string; items: { label: string; 
 
 export function PublicNav() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, loading } = useAuth();
+  const isLoggedIn = !loading && !!user;
 
   return (
     <>
       <nav className="border-b px-6 py-3 flex items-center justify-between max-w-7xl mx-auto sticky top-0 bg-white/95 backdrop-blur z-40 w-full">
-        <Link href="/" className="flex items-center gap-2 flex-shrink-0">
+        <Link href={isLoggedIn ? "/dashboard" : "/"} className="flex items-center gap-2 flex-shrink-0">
           <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
             <Zap className="w-4 h-4 text-white" />
           </div>
@@ -67,12 +70,23 @@ export function PublicNav() {
           <NavDropdown label="Pricing" items={PRICING_LINKS} />
           <NavDropdown label="Docs" items={DOCS_LINKS} />
           <Link href="/about" className="text-sm text-gray-600 hover:text-gray-900 transition-colors">About</Link>
-          <Link href="/sign-in">
-            <Button variant="ghost" size="sm">Sign In</Button>
-          </Link>
-          <Link href="/sign-up">
-            <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white">Start Free Trial</Button>
-          </Link>
+          {isLoggedIn ? (
+            <Link href="/dashboard">
+              <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white gap-2">
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                Go to Dashboard
+              </Button>
+            </Link>
+          ) : (
+            <>
+              <Link href="/sign-in">
+                <Button variant="ghost" size="sm">Sign In</Button>
+              </Link>
+              <Link href="/sign-up">
+                <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white">Start Free Trial</Button>
+              </Link>
+            </>
+          )}
         </div>
 
         <button className="md:hidden" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
@@ -95,12 +109,23 @@ export function PublicNav() {
           </div>
           <Link href="/about" className="block text-sm font-medium py-1" onClick={() => setMobileMenuOpen(false)}>About</Link>
           <div className="flex gap-3 pt-2">
-            <Link href="/sign-in" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="outline" size="sm" className="flex-1">Sign In</Button>
-            </Link>
-            <Link href="/sign-up" onClick={() => setMobileMenuOpen(false)}>
-              <Button size="sm" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white">Get Started</Button>
-            </Link>
+            {isLoggedIn ? (
+              <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)} className="flex-1">
+                <Button size="sm" className="w-full bg-blue-600 hover:bg-blue-700 text-white gap-2">
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  Dashboard
+                </Button>
+              </Link>
+            ) : (
+              <>
+                <Link href="/sign-in" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="outline" size="sm" className="flex-1">Sign In</Button>
+                </Link>
+                <Link href="/sign-up" onClick={() => setMobileMenuOpen(false)}>
+                  <Button size="sm" className="flex-1 bg-blue-600 hover:bg-blue-700 text-white">Get Started</Button>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}
