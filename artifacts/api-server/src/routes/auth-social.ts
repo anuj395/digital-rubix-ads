@@ -149,7 +149,7 @@ router.get("/facebook", (req, res) => {
   }
   const state = randomUUID();
   (req.session as any).socialState = state;
-  const url = new URL("https://www.facebook.com/v19.0/dialog/oauth");
+  const url = new URL("https://www.facebook.com/v25.0/dialog/oauth");
   url.searchParams.set("client_id", appId);
   url.searchParams.set("redirect_uri", redirect);
   url.searchParams.set("scope", "email,public_profile");
@@ -164,7 +164,7 @@ router.get("/facebook/callback", async (req, res) => {
   const { appId, appSecret, redirect } = facebookCreds();
   try {
     const tokenRes = await fetch(
-      `https://graph.facebook.com/v19.0/oauth/access_token?${new URLSearchParams({
+      `https://graph.facebook.com/v25.0/oauth/access_token?${new URLSearchParams({
         client_id: appId, client_secret: appSecret,
         redirect_uri: redirect, code,
       })}`
@@ -173,7 +173,7 @@ router.get("/facebook/callback", async (req, res) => {
     if (!tokens.access_token) throw new Error("No access token");
 
     const profileRes = await fetch(
-      `https://graph.facebook.com/v19.0/me?fields=id,name,email,picture.type(large)&access_token=${tokens.access_token}`
+      `https://graph.facebook.com/v25.0/me?fields=id,name,email,picture.type(large)&access_token=${tokens.access_token}`
     );
     const profile = await profileRes.json() as any;
     if (!profile.id) throw new Error("No profile from Facebook");

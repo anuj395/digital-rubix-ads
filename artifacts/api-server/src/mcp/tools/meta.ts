@@ -15,7 +15,7 @@ async function getMetaAccount(userId: string) {
 
 async function callMetaApi(accessToken: string, path: string, params?: Record<string, string>) {
   return withRetry(async () => {
-    const url = new URL(`https://graph.facebook.com/v21.0/${path}`);
+    const url = new URL(`https://graph.facebook.com/v25.0/${path}`);
     url.searchParams.set("access_token", accessToken);
     if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
     const res = await fetch(url.toString());
@@ -26,7 +26,7 @@ async function callMetaApi(accessToken: string, path: string, params?: Record<st
 
 async function postMetaApi(accessToken: string, path: string, body: Record<string, any>) {
   return withRetry(async () => {
-    const res = await fetch(`https://graph.facebook.com/v21.0/${path}`, {
+    const res = await fetch(`https://graph.facebook.com/v25.0/${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, access_token: accessToken }),
@@ -325,7 +325,7 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
           const contentType = imgRes.headers.get("content-type") ?? "image/jpeg";
           const boundary = "----FormBoundary" + Math.random().toString(36).slice(2);
           const body = `--${boundary}\r\nContent-Disposition: form-data; name="access_token"\r\n\r\n${account.accessToken}\r\n--${boundary}\r\nContent-Disposition: form-data; name="bytes"; filename="${name}.jpg"\r\nContent-Type: ${contentType}\r\nContent-Transfer-Encoding: base64\r\n\r\n${base64}\r\n--${boundary}--`;
-          const res = await fetch(`https://graph.facebook.com/v21.0/${accountId}/adimages`, {
+          const res = await fetch(`https://graph.facebook.com/v25.0/${accountId}/adimages`, {
             method: "POST",
             headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
             body,

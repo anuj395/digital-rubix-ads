@@ -24,7 +24,7 @@ router.get("/connect", requireSession, (_req, res) => {
     return;
   }
   const state = crypto.randomUUID();
-  const url = new URL("https://www.facebook.com/v21.0/dialog/oauth");
+  const url = new URL("https://www.facebook.com/v25.0/dialog/oauth");
   url.searchParams.set("client_id", appId);
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("scope", SCOPES);
@@ -40,18 +40,18 @@ router.get("/callback", async (req, res) => {
   const { appId, appSecret, redirectUri } = getCreds();
   try {
     const tokenRes = await fetch(
-      `https://graph.facebook.com/v21.0/oauth/access_token?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${appSecret}&code=${code}`
+      `https://graph.facebook.com/v25.0/oauth/access_token?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&client_secret=${appSecret}&code=${code}`
     );
     const tokens = await tokenRes.json() as any;
     if (!tokens.access_token) throw new Error("No access token");
 
     const longLivedRes = await fetch(
-      `https://graph.facebook.com/v21.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${tokens.access_token}`
+      `https://graph.facebook.com/v25.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${tokens.access_token}`
     );
     const longLived = await longLivedRes.json() as any;
     const accessToken = longLived.access_token ?? tokens.access_token;
 
-    const profileRes = await fetch(`https://graph.facebook.com/v21.0/me?fields=id,name,email&access_token=${accessToken}`);
+    const profileRes = await fetch(`https://graph.facebook.com/v25.0/me?fields=id,name,email&access_token=${accessToken}`);
     const profile = await profileRes.json() as any;
 
     const userId = req.session?.userId;
