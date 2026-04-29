@@ -5,11 +5,29 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, CheckCircle2, Link2, RefreshCw, Star, ChevronDown, ChevronUp, Building2, Search, X } from "lucide-react";
+import {
+  Plus, CheckCircle2, Link2, RefreshCw, Star, ChevronDown, ChevronUp,
+  Building2, Search, X, Sparkles, Wrench, MessageSquare,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon } from "@/components/platform-icons";
 
-const PLATFORMS = [
+type ToolCategory = { label: string; tools: string[] };
+type Platform = {
+  id: string;
+  name: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  color: string;
+  badgeColor: string;
+  connectPath: string;
+  disconnectPath: string;
+  description: string;
+  toolCount: number;
+  toolCategories: ToolCategory[];
+  samplePrompts: string[];
+};
+
+const PLATFORMS: Platform[] = [
   {
     id: "google_ads",
     name: "Google Ads",
@@ -18,8 +36,26 @@ const PLATFORMS = [
     badgeColor: "bg-yellow-100 text-yellow-700",
     connectPath: "/api/oauth/google/connect",
     disconnectPath: "/api/oauth/google/disconnect",
-    tools: ["create campaigns", "list campaigns", "pause/enable", "update budgets", "manage keywords", "ad groups", "performance reports", "search terms", "switch accounts"],
-    description: "Search, Shopping, Display, and YouTube advertising.",
+    description: "Search, Display, Performance Max, Demand Gen, and YouTube advertising.",
+    toolCount: 42,
+    toolCategories: [
+      { label: "Campaigns", tools: ["List all campaigns", "Create search campaign", "Create display campaign", "Create Performance Max", "Create Demand Gen", "Create YouTube campaign", "Pause / enable", "Update budget & bid strategy", "Duplicate campaign"] },
+      { label: "Ad Groups & Keywords", tools: ["List ad groups", "Create & update ad groups", "List keywords", "Add keywords (broad/phrase/exact)", "Remove keywords", "Add negative keywords", "Update keyword bids", "Keyword suggestions"] },
+      { label: "Ads & Creatives", tools: ["List all ads", "Create RSA (responsive search ad)", "Suggest headlines & descriptions", "Add structured snippet extensions", "Add sitelinks", "Add callout extensions", "List campaign extensions"] },
+      { label: "Performance Max", tools: ["Add search themes", "Get search themes & insights", "Remove search themes", "Add audience signals"] },
+      { label: "Analytics", tools: ["Get performance (clicks/cost/conv/ROAS)", "Analyze search terms", "Find wasted spend", "Get campaign structure", "Switch Google Ads account"] },
+      { label: "Targeting", tools: ["Set location targeting", "Set device bid adjustments", "Create remarketing audience", "Search audiences", "Upload creative asset"] },
+    ],
+    samplePrompts: [
+      "Show me all campaigns and their performance for the last 30 days",
+      "Which keywords are wasting money? High spend, zero conversions",
+      "Create a search campaign for 'running shoes' with $50/day budget targeting the US",
+      "Add negative keywords to my brand campaign for irrelevant terms",
+      "What search themes are in my Performance Max campaign and how are they performing?",
+      "Pause all campaigns where ROAS is below 2x this month",
+      "Suggest headlines and descriptions for my RSA about cloud accounting software",
+      "Show me the top 10 search terms by conversions last month",
+    ],
   },
   {
     id: "meta_ads",
@@ -29,8 +65,26 @@ const PLATFORMS = [
     badgeColor: "bg-blue-100 text-blue-700",
     connectPath: "/api/oauth/meta/connect",
     disconnectPath: "/api/oauth/meta/disconnect",
-    tools: ["list campaigns", "pause/enable", "create campaigns", "ad set management", "insights"],
-    description: "Facebook, Instagram, Audience Network, and Messenger ads.",
+    description: "Facebook, Instagram, Audience Network, and Messenger advertising.",
+    toolCount: 27,
+    toolCategories: [
+      { label: "Campaigns", tools: ["List all campaigns", "Create campaign", "Update campaign", "Pause / enable", "Duplicate campaign", "Get performance insights"] },
+      { label: "Ad Sets", tools: ["List ad sets", "Create ad set", "Update ad set (budget, schedule, targeting)"] },
+      { label: "Ads & Creatives", tools: ["List all ads with status & metrics", "Create ad creative (image/video/carousel)", "Create ad", "Update ad", "Upload creative asset"] },
+      { label: "Targeting & Audiences", tools: ["Search targeting options", "List saved audiences", "Create custom audience", "List Meta Pixels", "List Instagram accounts"] },
+      { label: "Analytics & Insights", tools: ["Audience demographic breakdown (age/gender/region)", "Find wasted spend (high spend, zero conversions)", "Creative fatigue detection (frequency vs CTR)", "Placement performance breakdown"] },
+      { label: "Lead Generation", tools: ["List lead gen forms from Facebook Page"] },
+    ],
+    samplePrompts: [
+      "Show all campaigns with spend and ROAS for the last 7 days",
+      "Which ad sets are spending money but getting zero conversions?",
+      "Create a retargeting campaign for website visitors with $100/day budget",
+      "Which creatives are showing signs of fatigue? High frequency, declining CTR",
+      "Give me a demographic breakdown of who's converting in my top campaign",
+      "Duplicate my best-performing campaign and set it to paused",
+      "What placements are underperforming? I want to exclude them",
+      "List all my active ads with their approval status and click-through rates",
+    ],
   },
   {
     id: "linkedin_ads",
@@ -40,8 +94,26 @@ const PLATFORMS = [
     badgeColor: "bg-sky-100 text-sky-700",
     connectPath: "/api/oauth/linkedin/connect",
     disconnectPath: "/api/oauth/linkedin/disconnect",
-    tools: ["list campaigns", "pause/update", "analytics", "budget management"],
-    description: "B2B campaigns with professional audience targeting.",
+    description: "B2B campaigns with professional audience targeting on LinkedIn.",
+    toolCount: 20,
+    toolCategories: [
+      { label: "Campaigns", tools: ["List all campaigns", "Create campaign", "Update campaign", "Pause / enable / resume", "Clone campaign", "Get analytics (clicks/spend/conv)"] },
+      { label: "Campaign Groups", tools: ["List campaign groups"] },
+      { label: "Creatives", tools: ["List all creatives", "Create sponsored content creative", "Upload image asset"] },
+      { label: "Targeting", tools: ["Search LinkedIn targeting facets (job title, company, industry, seniority)", "Set targeting on campaign"] },
+      { label: "Lead Gen & Conversions", tools: ["Create lead gen form", "List conversion rules", "Get audience demographic insights"] },
+      { label: "Analytics", tools: ["Analyze creative performance across campaigns", "Find wasted spend (high spend, zero conv)", "Detect creative fatigue (declining CTR)", "Get company page info"] },
+    ],
+    samplePrompts: [
+      "Show all LinkedIn campaigns and their CPL for the last 30 days",
+      "Which campaigns are spending over $500 with zero conversions?",
+      "Create a sponsored content campaign targeting VP-level finance professionals in the US",
+      "Which of my creatives are fatiguing? Compare CTR this week vs last week",
+      "What's the demographic breakdown of people engaging with my top campaign?",
+      "Clone my best campaign and point it at the APAC region",
+      "List all my lead gen forms and how many leads each has captured",
+      "Search for targeting options for 'Chief Marketing Officer' in the SaaS industry",
+    ],
   },
   {
     id: "tiktok_ads",
@@ -51,8 +123,23 @@ const PLATFORMS = [
     badgeColor: "bg-pink-100 text-pink-700",
     connectPath: "/api/oauth/tiktok/connect",
     disconnectPath: "/api/oauth/tiktok/disconnect",
-    tools: ["list campaigns", "pause/enable", "reports", "ad group management"],
-    description: "Short-form video advertising on TikTok.",
+    description: "Short-form video advertising on TikTok with audience insights.",
+    toolCount: 18,
+    toolCategories: [
+      { label: "Campaigns", tools: ["List all campaigns", "Create campaign", "Update campaign", "Pause / enable", "Get performance reports"] },
+      { label: "Ad Groups & Ads", tools: ["List ad groups", "Create ad group", "Create in-feed ad", "Upload video/image asset", "Search geo location targets"] },
+      { label: "Analytics", tools: ["Get ad-level performance (views/CTR/conv/CPM)", "Find wasted spend (ad groups with no conversions)", "Detect creative fatigue (engagement vs spend trend)", "Audience insights (age, gender, device breakdown)", "Geo performance analysis (top & bottom regions)", "Anomaly detection (explain traffic/cost spikes)", "Budget optimization suggestions across campaigns"] },
+    ],
+    samplePrompts: [
+      "Show all TikTok campaigns and ROAS for the last 14 days",
+      "Which ad groups are spending money but getting no conversions?",
+      "Create a new campaign for 'summer sale' with $200/day budget targeting 18-35 US users",
+      "Detect any creatives with declining engagement — high spend but low CTR",
+      "Give me a breakdown of performance by country / region for my top campaign",
+      "Why did my CPM spike last Tuesday? Explain the anomaly",
+      "Which demographics (age/gender/device) are converting best on my ads?",
+      "Suggest how I should redistribute budget across my active campaigns to maximize ROAS",
+    ],
   },
 ];
 
@@ -112,13 +199,10 @@ function MccGroup({ mcc, primaryId, onSelect, isPending, searchQuery }: {
   const [open, setOpen] = useState(false);
   const clientCount = children.filter((c: any) => !c.isManager).length;
   const hasActiveChild = children.some((c: any) => c.id === primaryId);
-
-  // Auto-open if search matches children or if has active child
   const isOpen = searchQuery ? filteredChildren.length > 0 : open;
 
   return (
     <div className="rounded border border-gray-200 overflow-hidden">
-      {/* MCC Header — clickable to expand/collapse */}
       <button
         className={cn(
           "w-full flex items-center gap-2 px-3 py-2 text-xs font-medium transition-colors text-left",
@@ -126,20 +210,12 @@ function MccGroup({ mcc, primaryId, onSelect, isPending, searchQuery }: {
         )}
         onClick={() => !searchQuery && setOpen(!isOpen)}
       >
-        {searchQuery ? (
-          <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
-        ) : isOpen ? (
-          <ChevronUp className="w-3 h-3 text-gray-400 shrink-0" />
-        ) : (
-          <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
-        )}
+        {isOpen ? <ChevronUp className="w-3 h-3 text-gray-400 shrink-0" /> : <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />}
         <Building2 className="w-3 h-3 text-gray-400 shrink-0" />
         <span className={cn("truncate flex-1", hasActiveChild ? "text-yellow-800" : "text-gray-600")}>{mcc.name}</span>
         <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0 text-gray-400 border-gray-300">MCC</Badge>
         <span className="text-[10px] text-gray-400 shrink-0 font-normal">{clientCount} account{clientCount !== 1 ? "s" : ""}</span>
       </button>
-
-      {/* Children */}
       {(isOpen || (searchQuery && filteredChildren.length > 0)) && (
         <div className="divide-y divide-gray-100 border-t border-gray-100">
           {filteredChildren.length === 0 ? (
@@ -189,8 +265,7 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
         body: JSON.stringify({ customerId }),
       }).then((r) => r.json()),
     onSuccess: (_, customerId) => {
-      const flat = allFlat;
-      const found = flat.find((a: any) => a.id === customerId);
+      const found = allFlat.find((a: any) => a.id === customerId);
       toast({ title: "Active account set", description: `Now using "${found?.name ?? formatCustomerId(customerId)}"` });
       queryClient.invalidateQueries({ queryKey: ["me"] });
       queryClient.invalidateQueries({ queryKey: ["google-customer-accounts"] });
@@ -207,29 +282,21 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
 
   const primaryId = accountsData?.primaryCustomerId ?? account?.googleCustomerId;
   const topAccounts: any[] = accountsData?.accounts ?? (account?.metadata?.customerAccounts ?? []);
-
-  // Flatten all accounts for name lookup
   const allFlat: any[] = useMemo(() => topAccounts.flatMap(a =>
     a.isManager ? [a, ...(a.children ?? [])] : [a]
   ), [topAccounts]);
-
   const activeName = useMemo(() => {
     if (!primaryId) return null;
     return allFlat.find(a => a.id === primaryId)?.name ?? null;
   }, [primaryId, allFlat]);
-
-  // Split top-level accounts into MCC groups and standalone client accounts
   const mccGroups = topAccounts.filter(a => a.isManager);
   const standaloneClients = topAccounts.filter(a => !a.isManager);
-
-  // Filter standalone clients by search
   const filteredStandalone = search
     ? standaloneClients.filter(a =>
         a.name.toLowerCase().includes(search.toLowerCase()) ||
         a.id.includes(search.replace(/-/g, ""))
       )
     : standaloneClients;
-
   const totalAccounts = allFlat.filter(a => !a.isManager).length;
 
   return (
@@ -244,8 +311,6 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
           {isFetching ? "Loading…" : "Refresh"}
         </Button>
       </div>
-
-      {/* Active account pill */}
       {primaryId && (
         <div className="flex items-center gap-1.5 text-xs bg-yellow-50 border border-yellow-200 rounded px-2 py-1.5">
           <Star className="w-3 h-3 text-yellow-600 fill-yellow-400 shrink-0" />
@@ -256,8 +321,6 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
           <span className="text-yellow-600 text-[10px] shrink-0">active for all AI tools</span>
         </div>
       )}
-
-      {/* Empty state */}
       {!primaryId && topAccounts.length === 0 && (
         <p className="text-xs text-muted-foreground">
           {account?.metadata?.customerAccounts === undefined
@@ -265,8 +328,6 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
             : "No Google Ads accounts found."}
         </p>
       )}
-
-      {/* Account list panel */}
       {topAccounts.length > 0 && (
         <div>
           <button
@@ -278,10 +339,8 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
             <span className="ml-1 text-[10px] text-muted-foreground">({totalAccounts} client account{totalAccounts !== 1 ? "s" : ""})</span>
             {!primaryId && <span className="ml-auto text-[10px] text-blue-600 font-medium">Select one to use with Claude →</span>}
           </button>
-
           {panelOpen && (
             <div className="space-y-2">
-              {/* Search */}
               <div className="relative">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground pointer-events-none" />
                 <Input
@@ -296,8 +355,6 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
                   </button>
                 )}
               </div>
-
-              {/* MCC groups */}
               <div className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
                 {mccGroups.map((mcc: any) => (
                   <MccGroup
@@ -309,8 +366,6 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
                     searchQuery={search}
                   />
                 ))}
-
-                {/* Standalone client accounts (not under any MCC) */}
                 {filteredStandalone.length > 0 && (
                   <div className="space-y-1">
                     {mccGroups.length > 0 && (
@@ -327,12 +382,10 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
                     ))}
                   </div>
                 )}
-
                 {mccGroups.length === 0 && filteredStandalone.length === 0 && search && (
                   <p className="text-xs text-muted-foreground text-center py-3">No accounts match "{search}"</p>
                 )}
               </div>
-
               <p className="text-[10px] text-muted-foreground pt-0.5">
                 MCC accounts are manager accounts — select a client account underneath. You can also tell Claude to "switch to [account name]".
               </p>
@@ -341,6 +394,135 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
         </div>
       )}
     </div>
+  );
+}
+
+function PlatformCard({ platform, isConnected, account, onConnect, onDisconnect, isDisconnecting }: {
+  platform: Platform;
+  isConnected: boolean;
+  account: any;
+  onConnect: () => void;
+  onDisconnect: () => void;
+  isDisconnecting: boolean;
+}) {
+  const [showTools, setShowTools] = useState(false);
+  const [showPrompts, setShowPrompts] = useState(false);
+
+  return (
+    <Card className={cn("border transition-all", isConnected ? platform.color : "hover:border-muted-foreground/20")}>
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-3">
+            <platform.Icon className="w-10 h-10 shrink-0" />
+            <div>
+              <CardTitle className="text-base">{platform.name}</CardTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">{platform.description}</p>
+            </div>
+          </div>
+          {isConnected && (
+            <Badge className={cn("text-xs shrink-0", platform.badgeColor)}>
+              <CheckCircle2 className="w-3 h-3 mr-1" />
+              Connected
+            </Badge>
+          )}
+        </div>
+      </CardHeader>
+
+      <CardContent className="pt-0 space-y-3">
+        {isConnected && account && (
+          <p className="text-xs text-muted-foreground">
+            Account: <span className="font-medium text-foreground">{account.accountName}</span>
+            {account.metadata?.email && account.metadata.email !== account.accountName && (
+              <span className="ml-1 text-muted-foreground">({account.metadata.email})</span>
+            )}
+          </p>
+        )}
+
+        {/* Tool count badge */}
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="text-xs gap-1">
+            <Wrench className="w-3 h-3" />
+            {platform.toolCount} tools
+          </Badge>
+          <button
+            className="text-xs text-blue-600 hover:text-blue-700 flex items-center gap-0.5"
+            onClick={() => setShowTools(!showTools)}
+          >
+            {showTools ? "Hide" : "Show"} capabilities
+            {showTools ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
+
+        {/* Tools by category — collapsible */}
+        {showTools && (
+          <div className="rounded-md border bg-muted/30 p-3 space-y-2.5">
+            {platform.toolCategories.map((cat) => (
+              <div key={cat.label}>
+                <p className="text-[11px] font-semibold text-foreground mb-1">{cat.label}</p>
+                <div className="flex flex-wrap gap-1">
+                  {cat.tools.map((t) => (
+                    <span key={t} className="text-[10px] bg-background border rounded-full px-2 py-0.5 text-muted-foreground">{t}</span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Sample prompts — collapsible */}
+        <div>
+          <button
+            className="text-xs text-purple-600 hover:text-purple-700 flex items-center gap-1"
+            onClick={() => setShowPrompts(!showPrompts)}
+          >
+            <MessageSquare className="w-3 h-3" />
+            {showPrompts ? "Hide" : "Show"} sample prompts
+            {showPrompts ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+          {showPrompts && (
+            <div className="mt-2 rounded-md border border-purple-200 bg-purple-50/50 p-3 space-y-1.5">
+              <p className="text-[10px] font-semibold text-purple-700 flex items-center gap-1 mb-2">
+                <Sparkles className="w-3 h-3" />
+                Try these prompts in Claude / ChatGPT / Cursor
+              </p>
+              {platform.samplePrompts.map((prompt, i) => (
+                <p key={i} className="text-[11px] text-purple-900 bg-white border border-purple-100 rounded px-2 py-1.5 leading-snug">
+                  "{prompt}"
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Google account picker */}
+        {isConnected && platform.id === "google_ads" && account && (
+          <GoogleAdsAccountPicker account={account} />
+        )}
+
+        <div className="pt-1">
+          {isConnected ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-destructive border-destructive/30 hover:bg-destructive/10 text-xs"
+              onClick={onDisconnect}
+              disabled={isDisconnecting}
+            >
+              Disconnect
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
+              onClick={onConnect}
+            >
+              <Plus className="w-3 h-3 mr-1" />
+              Connect {platform.name}
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -389,7 +571,9 @@ export default function ConnectionsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Connections</h1>
-          <p className="text-muted-foreground mt-1">Connect your ad platforms to manage them with AI agents.</p>
+          <p className="text-muted-foreground mt-1">
+            Connect your ad platforms to manage them with AI — 107 tools across 4 platforms.
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex gap-1">
@@ -418,67 +602,15 @@ export default function ConnectionsPage() {
           const isConnected = connectedPlatformIds.has(platform.id);
           const account = data?.connectedAccounts?.find((a: any) => a.platform === platform.id);
           return (
-            <Card key={platform.id} className={cn("border transition-all", isConnected ? platform.color : "hover:border-muted-foreground/20")}>
-              <CardHeader className="pb-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <platform.Icon className="w-10 h-10 shrink-0" />
-                    <div>
-                      <CardTitle className="text-base">{platform.name}</CardTitle>
-                      <p className="text-xs text-muted-foreground mt-0.5">{platform.description}</p>
-                    </div>
-                  </div>
-                  {isConnected ? (
-                    <Badge className={cn("text-xs", platform.badgeColor)}>
-                      <CheckCircle2 className="w-3 h-3 mr-1" />
-                      Connected
-                    </Badge>
-                  ) : null}
-                </div>
-              </CardHeader>
-              <CardContent className="pt-0 space-y-3">
-                {isConnected && account && (
-                  <p className="text-xs text-muted-foreground">
-                    Account: <span className="font-medium text-foreground">{account.accountName}</span>
-                    {account.metadata?.email && account.metadata.email !== account.accountName && (
-                      <span className="ml-1 text-muted-foreground">({account.metadata.email})</span>
-                    )}
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-1">
-                  {platform.tools.map((t) => (
-                    <span key={t} className="text-xs bg-background/80 border rounded-full px-2 py-0.5 text-muted-foreground">{t}</span>
-                  ))}
-                </div>
-
-                {isConnected && platform.id === "google_ads" && account && (
-                  <GoogleAdsAccountPicker account={account} />
-                )}
-
-                <div className="pt-1">
-                  {isConnected ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-destructive border-destructive/30 hover:bg-destructive/10 text-xs"
-                      onClick={() => { if (confirm(`Disconnect ${platform.name}?`)) disconnectMutation.mutate(platform.id); }}
-                      disabled={disconnectMutation.isPending}
-                    >
-                      Disconnect
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
-                      onClick={() => handleConnect(platform.connectPath, platform.name)}
-                    >
-                      <Plus className="w-3 h-3 mr-1" />
-                      Connect {platform.name}
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+            <PlatformCard
+              key={platform.id}
+              platform={platform}
+              isConnected={isConnected}
+              account={account}
+              onConnect={() => handleConnect(platform.connectPath, platform.name)}
+              onDisconnect={() => { if (confirm(`Disconnect ${platform.name}?`)) disconnectMutation.mutate(platform.id); }}
+              isDisconnecting={disconnectMutation.isPending}
+            />
           );
         })}
       </div>

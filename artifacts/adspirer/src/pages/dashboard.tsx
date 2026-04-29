@@ -21,7 +21,8 @@ const PLATFORMS = [
     color: "bg-yellow-500/10 border-yellow-500/20",
     badgeColor: "bg-yellow-500/20 text-yellow-600",
     connectPath: "/api/oauth/google/connect",
-    tools: ["create campaigns", "list campaigns", "pause/enable", "update budgets", "manage keywords", "ad groups", "performance reports", "search terms", "switch accounts"],
+    toolCount: 42,
+    tools: ["campaigns", "keywords", "RSA ads", "Performance Max", "YouTube", "extensions", "search terms", "wasted spend", "audience targeting"],
   },
   {
     id: "meta_ads",
@@ -30,7 +31,8 @@ const PLATFORMS = [
     color: "bg-blue-500/10 border-blue-500/20",
     badgeColor: "bg-blue-500/20 text-blue-600",
     connectPath: "/api/oauth/meta/connect",
-    tools: ["list campaigns", "pause/enable", "create campaigns", "ad set management", "insights"],
+    toolCount: 27,
+    tools: ["campaigns", "ad sets", "creatives", "custom audiences", "audience insights", "creative fatigue", "wasted spend", "lead forms"],
   },
   {
     id: "linkedin_ads",
@@ -39,7 +41,8 @@ const PLATFORMS = [
     color: "bg-sky-500/10 border-sky-500/20",
     badgeColor: "bg-sky-500/20 text-sky-600",
     connectPath: "/api/oauth/linkedin/connect",
-    tools: ["list campaigns", "pause/update", "analytics", "budget management"],
+    toolCount: 20,
+    tools: ["campaigns", "sponsored content", "audience targeting", "lead gen forms", "creative performance", "wasted spend"],
   },
   {
     id: "tiktok_ads",
@@ -48,7 +51,8 @@ const PLATFORMS = [
     color: "bg-pink-500/10 border-pink-500/20",
     badgeColor: "bg-pink-500/20 text-pink-600",
     connectPath: "/api/oauth/tiktok/connect",
-    tools: ["list campaigns", "pause/enable", "reports", "ad group management"],
+    toolCount: 18,
+    tools: ["campaigns", "ad groups", "video ads", "audience insights", "geo performance", "anomaly detection", "budget optimizer"],
   },
 ];
 
@@ -222,10 +226,13 @@ export default function DashboardPage() {
                     )}
                   </div>
                   {isConnected && (
-                    <div className="mt-3 flex flex-wrap gap-1">
-                      {platform.tools.map((t) => (
-                        <span key={t} className="text-xs bg-background/50 border rounded px-2 py-0.5 text-muted-foreground">{t}</span>
-                      ))}
+                    <div className="mt-3 space-y-1.5">
+                      <p className="text-[10px] text-muted-foreground font-medium">{platform.toolCount} AI tools available:</p>
+                      <div className="flex flex-wrap gap-1">
+                        {platform.tools.map((t) => (
+                          <span key={t} className="text-xs bg-background/50 border rounded px-2 py-0.5 text-muted-foreground">{t}</span>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </CardContent>

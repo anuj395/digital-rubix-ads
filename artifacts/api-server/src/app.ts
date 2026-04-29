@@ -1,5 +1,7 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
 import pinoHttp from "pino-http";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
@@ -21,6 +23,13 @@ const app: Express = express();
 app.set("trust proxy", 1);
 
 app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+  }),
+);
+
+app.use(
   pinoHttp({
     logger,
     serializers: {
@@ -34,29 +43,61 @@ app.use(
   }),
 );
 
-app.use(cors({ credentials: true, origin: true }));
-app.use("/api/payments/webhook", express.raw({ type: "application/json" }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(session({
-  name: "dr.sid",
-  secret: process.env.SESSION_SECRET ?? "changeme-please-set-SESSION_SECRET",
-  resave: false,
-  saveUninitialized: false,
-  store: new PgSession({
-    conString: process.env.DATABASE_URL,
-    tableName: "session",
-    createTableIfMissing: true,
-    pruneSessionInterval: 60 * 60,
-  }),
-  cookie: {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 30 * 24 * 60 * 60 * 1000,
-  },
-}));
+const isProd = process.env.NODE_ENV === "production";
 
+const allowedOrigins = isProd
+  ? (process.env.ALLOWED_ORIGINS?.split(",").map((o) => o.trim()) ?? [
+      "https://digitalrubix.co",
+      "https://www.digitalrubix.co",
+    ])
+  : true;
+
+app.use(cors({ credentials: true, origin: allowedOrigins }));
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.path.startsWith("/api/payments/webhook"),
+  message: { error: "Too many requests, please try again later." },
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many auth attempts, please try again later." },
+});
+
+app.use("/api/payments/webhook", express.raw({ type: "application/json" }));
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+
+app.use(
+  session({
+    name: "dr.sid",
+    secret: process.env.SESSION_SECRET ?? "changeme-please-set-SESSION_SECRET",
+    resave: false,
+    saveUninitialized: false,
+    store: new PgSession({
+      conString: process.env.DATABASE_URL,
+      tableName: "session",
+      createTableIfMissing: true,
+      pruneSessionInterval: 60 * 60,
+    }),
+    cookie: {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: "lax",
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    },
+  }),
+);
+
+app.use("/api/auth", authLimiter);
+app.use("/api", apiLimiter);
 app.use("/api", router);
 app.use("/", oauthServerRouter);
 
@@ -64,14 +105,25 @@ app.get("/mcp/sse", (req, res) => { handleMcpSse(req, res); });
 app.post("/mcp/sse", (req, res) => { handleMcpPost(req, res); });
 app.post("/mcp/message", (req, res) => { handleMcpMessage(req, res); });
 
-if (process.env.NODE_ENV === "production") {
+if (isProd) {
   const staticDir = path.join(__dirname, "public");
   if (fs.existsSync(staticDir)) {
-    app.use(express.static(staticDir));
+    app.use(express.static(staticDir, { maxAge: "1d", etag: true }));
     app.get("*", (_req, res) => {
       res.sendFile(path.join(staticDir, "index.html"));
     });
   }
 }
+
+app.use((_req, res) => {
+  if (!res.headersSent) res.status(404).json({ error: "Not found" });
+});
+
+app.use((err: any, _req: any, res: any, _next: any) => {
+  logger.error({ err }, "Unhandled error");
+  if (!res.headersSent) {
+    res.status(500).json({ error: isProd ? "Internal server error" : (err?.message ?? "Internal server error") });
+  }
+});
 
 export default app;

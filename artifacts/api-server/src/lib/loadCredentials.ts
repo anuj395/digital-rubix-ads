@@ -1,4 +1,5 @@
 import { pool } from "@workspace/db";
+import { logger } from "./logger.js";
 
 const CRED_PREFIX = "cred.";
 
@@ -14,9 +15,9 @@ export async function loadCredentials(): Promise<void> {
       loaded++;
     }
     if (loaded > 0) {
-      console.log(`[credentials] Loaded ${loaded} credential(s) from database`);
+      logger.info(`[credentials] Loaded ${loaded} credential(s) from database`);
     }
   } catch (err) {
-    console.warn("[credentials] Could not load credentials from DB:", err);
+    logger.warn({ err }, "[credentials] Could not load credentials from DB");
   }
 }
