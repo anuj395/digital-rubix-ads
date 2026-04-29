@@ -26,6 +26,14 @@ const PLAN_LIMITS: Record<string, number> = {
   max: 3000,
 };
 
+function platformFromToolName(name: string): string | null {
+  if (name.startsWith("google_")) return "google_ads";
+  if (name.startsWith("meta_")) return "meta_ads";
+  if (name.startsWith("linkedin_")) return "linkedin_ads";
+  if (name.startsWith("tiktok_")) return "tiktok_ads";
+  return null;
+}
+
 const SYSTEM_PROMPT = `You are an expert digital advertising AI connected to live ad platforms via the Digital Rubix MCP server. You can create, manage, and optimise campaigns on Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads.
 
 RULES:
@@ -41,9 +49,15 @@ RULES:
 (10) LinkedIn Campaign Flow: search_targeting → create_campaign → upload_asset → create_creative → set_targeting.
 (11) TikTok Campaign Flow: search_location → create_campaign → upload_asset → create_ad_group → create_ad.`;
 
-export async function authenticateMcpRequest(req: Request): Promise<AuthContext | null> {
+type AuthResult =
+  | { ok: true; auth: AuthContext }
+  | { ok: false; status: 401 | 429; message: string; used?: number; limit?: number };
+
+export async function authenticateMcpRequest(req: Request): Promise<AuthResult> {
   const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith("Bearer ")) return null;
+  if (!authHeader?.startsWith("Bearer ")) {
+    return { ok: false, status: 401, message: "Missing Bearer token" };
+  }
 
   const rawKey = authHeader.slice(7);
   const keyHash = createHash("sha256").update(rawKey).digest("hex");
@@ -54,7 +68,7 @@ export async function authenticateMcpRequest(req: Request): Promise<AuthContext 
     .where(eq(apiKeys.keyHash, keyHash))
     .limit(1);
 
-  if (!keyRow) return null;
+  if (!keyRow) return { ok: false, status: 401, message: "Invalid API key" };
 
   const [user] = await db
     .select({ plan: users.plan, toolCallsUsed: users.toolCallsUsed, toolCallsResetAt: users.toolCallsResetAt })
@@ -62,7 +76,7 @@ export async function authenticateMcpRequest(req: Request): Promise<AuthContext 
     .where(eq(users.id, keyRow.userId))
     .limit(1);
 
-  if (!user) return null;
+  if (!user) return { ok: false, status: 401, message: "User not found" };
 
   const limit = PLAN_LIMITS[user.plan] ?? 15;
   const now = new Date();
@@ -77,11 +91,19 @@ export async function authenticateMcpRequest(req: Request): Promise<AuthContext 
     used = 0;
   }
 
-  if (used >= limit) return null;
+  if (used >= limit) {
+    return {
+      ok: false,
+      status: 429,
+      message: `Monthly tool call limit reached (${used}/${limit} on the ${user.plan} plan). Upgrade at https://digitalrubix.co/billing`,
+      used,
+      limit,
+    };
+  }
 
   await db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, keyRow.id));
 
-  return { userId: keyRow.userId, apiKeyId: keyRow.id, plan: user.plan };
+  return { ok: true, auth: { userId: keyRow.userId, apiKeyId: keyRow.id, plan: user.plan } };
 }
 
 export async function recordToolCall(
@@ -118,6 +140,36 @@ export function createMcpServerForSession(auth: AuthContext) {
     instructions: SYSTEM_PROMPT,
   });
 
+  // Intercept every server.tool() registration to auto-record usage.
+  // All tools use the 4-arg form: (name, description, schema, handler).
+  // We wrap the final handler arg so every tool call is metered without
+  // touching any of the individual tool files.
+  const origTool = (server.tool as (...a: unknown[]) => unknown).bind(server);
+  (server as unknown as { tool: (...a: unknown[]) => unknown }).tool = function (...args: unknown[]) {
+    const lastIdx = args.length - 1;
+    if (typeof args[lastIdx] === "function") {
+      const originalHandler = args[lastIdx] as (...a: unknown[]) => Promise<unknown>;
+      const toolName = args[0] as string;
+      const platform = platformFromToolName(toolName);
+      args[lastIdx] = async (...handlerArgs: unknown[]) => {
+        const startMs = Date.now();
+        try {
+          const result = await originalHandler(...handlerArgs);
+          recordToolCall(auth.userId, auth.apiKeyId, toolName, platform, "success", Date.now() - startMs).catch(
+            (e) => logger.error({ err: e }, "recordToolCall failed")
+          );
+          return result;
+        } catch (err) {
+          recordToolCall(auth.userId, auth.apiKeyId, toolName, platform, "error", Date.now() - startMs).catch(
+            (e) => logger.error({ err: e }, "recordToolCall failed")
+          );
+          throw err;
+        }
+      };
+    }
+    return origTool(...args);
+  };
+
   registerGoogleAdsTools(server, auth);
   registerMetaAdsTools(server, auth);
   registerLinkedInAdsTools(server, auth);
@@ -132,19 +184,20 @@ function getPublicBase() {
 }
 
 export async function handleMcpSse(req: Request, res: Response) {
-  const auth = await authenticateMcpRequest(req);
-  if (!auth) {
+  const result = await authenticateMcpRequest(req);
+  if (!result.ok) {
     const base = getPublicBase();
     res
-      .status(401)
+      .status(result.status)
       .setHeader(
         "WWW-Authenticate",
         `Bearer realm="${base}", resource_metadata="${base}/.well-known/oauth-protected-resource"`
       )
-      .json({ error: "Unauthorized. Connect via OAuth at " + base + "/authorize or use a Bearer API key." });
+      .json({ error: result.message });
     return;
   }
 
+  const { auth } = result;
   const sessionId = crypto.randomUUID();
   const transport = new SSEServerTransport(`/mcp/message?sessionId=${sessionId}`, res);
 
@@ -170,19 +223,20 @@ export async function handleMcpMessage(req: Request, res: Response) {
 
 // Streamable HTTP transport (used by Claude's connector health checks and newer clients)
 export async function handleMcpPost(req: Request, res: Response) {
-  const auth = await authenticateMcpRequest(req);
-  if (!auth) {
+  const result = await authenticateMcpRequest(req);
+  if (!result.ok) {
     const base = getPublicBase();
     res
-      .status(401)
+      .status(result.status)
       .setHeader(
         "WWW-Authenticate",
         `Bearer realm="${base}", resource_metadata="${base}/.well-known/oauth-protected-resource"`
       )
-      .json({ error: "Unauthorized. Connect via OAuth at " + base + "/authorize or use a Bearer API key." });
+      .json({ error: result.message });
     return;
   }
 
+  const { auth } = result;
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   const server = createMcpServerForSession(auth);
   await server.connect(transport);
