@@ -27,7 +27,11 @@ const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Integrations
 type Tab = typeof TABS[number];
 
 const PLATFORM_ICONS: Record<string, string> = {
-  google_ads: "🟡", meta_ads: "🔵", linkedin_ads: "🔷", tiktok_ads: "⬛",
+  google_ads: "🟡", meta_ads: "🔵", linkedin_ads: "🔷", tiktok_ads: "⬛", utilities: "🔧",
+};
+const PLATFORM_LABELS: Record<string, string> = {
+  google_ads: "Google Ads", meta_ads: "Meta Ads", linkedin_ads: "LinkedIn Ads",
+  tiktok_ads: "TikTok Ads", utilities: "Utilities",
 };
 const PLAN_COLORS: Record<string, string> = {
   free: "bg-slate-500/20 text-slate-400",
@@ -1069,7 +1073,7 @@ function McpToolsTab() {
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2">
                 <span>{PLATFORM_ICONS[platform] ?? "📊"}</span>
-                <span className="capitalize">{platform.replace("_ads", "")} Ads</span>
+                <span>{PLATFORM_LABELS[platform] ?? platform}</span>
                 <Badge variant="outline" className="text-xs ml-auto">{tools.length} tools</Badge>
               </CardTitle>
             </CardHeader>

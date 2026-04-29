@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { users, connectedAccounts, apiKeys, toolCalls, systemAnnouncements, platformSettings, campaignDrafts, assets } from "@workspace/db";
 import { eq, desc, count, gte, and, like, sql, lte } from "drizzle-orm";
 import { adminOnly, isAdminUser } from "../middlewares/adminOnly.js";
+import { createToolCatalog } from "../mcp/server.js";
 import { requireSession } from "../middlewares/sessionAuth.js";
 import { randomUUID } from "crypto";
 
@@ -524,76 +525,15 @@ router.delete("/credentials/:key", ...adminOnly, async (req, res) => {
   res.json({ success: true });
 });
 
-router.get("/mcp-tools", ...adminOnly, async (_req, res) => {
-  const toolsByPlatform = {
-    "tiktok_ads": [
-      { name: "tiktok_list_campaigns", desc: "List TikTok Ads campaigns" },
-      { name: "tiktok_get_reports", desc: "Get performance reports" },
-      { name: "tiktok_pause_campaign", desc: "Pause a campaign" },
-      { name: "tiktok_enable_campaign", desc: "Enable a campaign" },
-      { name: "tiktok_update_campaign", desc: "Update campaign name or budget" },
-      { name: "tiktok_list_ad_groups", desc: "List ad groups" },
-      { name: "tiktok_create_campaign", desc: "Create a new TikTok campaign" },
-      { name: "tiktok_create_ad_group", desc: "Create an ad group with targeting" },
-      { name: "tiktok_create_ad", desc: "Create a video ad in an ad group" },
-      { name: "tiktok_upload_asset", desc: "Upload a video or image asset" },
-      { name: "tiktok_search_location", desc: "Search location targeting IDs" },
-    ],
-    "google_ads": [
-      { name: "google_list_campaigns", desc: "List campaigns with performance metrics" },
-      { name: "google_pause_campaign", desc: "Pause a campaign" },
-      { name: "google_enable_campaign", desc: "Enable a paused campaign" },
-      { name: "google_update_budget", desc: "Update campaign daily budget" },
-      { name: "google_get_performance", desc: "Get metrics by date range" },
-      { name: "google_list_keywords", desc: "List ad group keywords with metrics" },
-      { name: "google_create_search_campaign", desc: "Create a new Google Search campaign" },
-      { name: "google_create_display_campaign", desc: "Create a Display Network campaign" },
-      { name: "google_create_pmax_campaign", desc: "Create a Performance Max campaign" },
-      { name: "google_create_ad_group", desc: "Create an ad group inside a campaign" },
-      { name: "google_create_rsa", desc: "Create a Responsive Search Ad" },
-      { name: "google_add_keywords", desc: "Add keywords to an ad group" },
-      { name: "google_upload_asset", desc: "Upload an image asset" },
-      { name: "google_create_audience", desc: "Create a remarketing audience" },
-      { name: "google_set_location_targeting", desc: "Add geo targets to a campaign" },
-      { name: "google_set_device_bids", desc: "Set device bid adjustments" },
-      { name: "google_keyword_suggestions", desc: "Get keyword ideas from Keyword Planner" },
-      { name: "google_list_ad_groups", desc: "List ad groups under a campaign" },
-      { name: "google_update_campaign", desc: "Update campaign name, status, or budget" },
-      { name: "google_duplicate_campaign", desc: "Duplicate a campaign structure" },
-    ],
-    "meta_ads": [
-      { name: "meta_list_campaigns", desc: "List Meta campaigns with performance" },
-      { name: "meta_get_insights", desc: "Get Meta Ads insights" },
-      { name: "meta_pause_campaign", desc: "Pause a campaign" },
-      { name: "meta_enable_campaign", desc: "Enable a campaign" },
-      { name: "meta_create_campaign", desc: "Create a Meta campaign" },
-      { name: "meta_list_ad_sets", desc: "List ad sets" },
-      { name: "meta_create_ad_set", desc: "Create ad set with audience targeting" },
-      { name: "meta_create_ad_creative", desc: "Create ad creative (image/video)" },
-      { name: "meta_create_ad", desc: "Create an ad pairing ad set + creative" },
-      { name: "meta_upload_asset", desc: "Upload image or video asset" },
-      { name: "meta_list_audiences", desc: "List custom and lookalike audiences" },
-      { name: "meta_create_custom_audience", desc: "Create a website custom audience" },
-      { name: "meta_update_ad_set", desc: "Update ad set budget or targeting" },
-      { name: "meta_list_ads", desc: "List ads under an ad set or campaign" },
-      { name: "meta_duplicate", desc: "Duplicate a campaign, ad set, or ad" },
-      { name: "meta_get_account_info", desc: "Get account currency, pixels, and pages" },
-    ],
-    "linkedin_ads": [
-      { name: "linkedin_list_campaigns", desc: "List LinkedIn campaigns" },
-      { name: "linkedin_get_analytics", desc: "Get analytics for an account" },
-      { name: "linkedin_pause_campaign", desc: "Pause a campaign" },
-      { name: "linkedin_update_campaign", desc: "Update campaign budget or name" },
-      { name: "linkedin_create_campaign", desc: "Create a Sponsored Content campaign" },
-      { name: "linkedin_create_creative", desc: "Create a Single Image Ad creative" },
-      { name: "linkedin_upload_asset", desc: "Upload an image asset to LinkedIn" },
-      { name: "linkedin_create_lead_form", desc: "Create a Lead Gen Form" },
-      { name: "linkedin_list_creatives", desc: "List campaign creatives" },
-      { name: "linkedin_set_targeting", desc: "Set audience targeting criteria" },
-      { name: "linkedin_search_targeting", desc: "Search targeting facet URNs by keyword" },
-    ],
-  };
-
+router.get("/mcp-tools", ...adminOnly, (_req, res) => {
+  const catalog = createToolCatalog();
+  // Normalise to the shape the frontend expects: { name, desc }
+  const toolsByPlatform = Object.fromEntries(
+    Object.entries(catalog).map(([platform, tools]) => [
+      platform,
+      tools.map((t) => ({ name: t.name, desc: t.description })),
+    ])
+  );
   const totalTools = Object.values(toolsByPlatform).reduce((s, t) => s + t.length, 0);
   res.json({ toolsByPlatform, totalTools, mcpEndpoint: "/mcp/sse", transport: "SSE", systemPromptEnabled: true });
 });

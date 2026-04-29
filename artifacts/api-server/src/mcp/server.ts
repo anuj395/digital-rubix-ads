@@ -133,6 +133,31 @@ export async function recordToolCall(
 
 const transports: Map<string, SSEServerTransport> = new Map();
 
+export interface ToolCatalogEntry { name: string; description: string; platform: string; }
+
+export function createToolCatalog(): Record<string, ToolCatalogEntry[]> {
+  const catalog: Record<string, ToolCatalogEntry[]> = {
+    google_ads: [], meta_ads: [], linkedin_ads: [], tiktok_ads: [], utilities: [],
+  };
+
+  // Build a mock server that just captures registrations — no DB or API calls.
+  const mockServer = { tool: (...args: unknown[]) => {
+    const name = args[0] as string;
+    const description = args[1] as string;
+    const platform = platformFromToolName(name) ?? "utilities";
+    (catalog[platform] ??= []).push({ name, description, platform });
+  }};
+
+  const dummyAuth: AuthContext = { userId: "__catalog__", apiKeyId: 0, plan: "max" };
+  registerGoogleAdsTools(mockServer as unknown as McpServer, dummyAuth);
+  registerMetaAdsTools(mockServer as unknown as McpServer, dummyAuth);
+  registerLinkedInAdsTools(mockServer as unknown as McpServer, dummyAuth);
+  registerTikTokAdsTools(mockServer as unknown as McpServer, dummyAuth);
+  registerUtilityTools(mockServer as unknown as McpServer, dummyAuth);
+
+  return catalog;
+}
+
 export function createMcpServerForSession(auth: AuthContext) {
   const server = new McpServer({
     name: "digital-rubix-mcp",
