@@ -10,7 +10,7 @@ name: digital-rubix-ads
 description: Manage ad campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server. Use when the user wants to analyze performance, research keywords, create campaigns, optimize budgets, manage audiences, or audit ad accounts.
 ---
 
-Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (121 tools covering Google Search/PMax/Display/Demand Gen/YouTube, Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, and anomaly detection across all 4 platforms).
+Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (228 tools — Google Ads 81, Meta Ads 45, LinkedIn Ads 50, TikTok Ads 38, Utilities 14. Covers Google Search/PMax/Display/Demand Gen/YouTube, Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, and anomaly detection across all 4 platforms).
 
 ## When to Use This Skill
 
@@ -210,7 +210,7 @@ Always add after creating a Google Ads campaign.
 
 ## Tool Reference
 
-### Google Ads (42 tools)
+### Google Ads (81 tools)
 Account: \`google_list_accounts\`, \`google_switch_account\`
 Campaigns: \`google_list_campaigns\`, \`google_get_performance\`, \`google_pause_campaign\`, \`google_enable_campaign\`, \`google_update_budget\`, \`google_update_campaign\`, \`google_duplicate_campaign\`
 Ad Groups: \`google_list_ad_groups\`, \`google_create_ad_group\`, \`google_update_ad_group\`
@@ -223,7 +223,7 @@ Analysis: \`google_analyze_wasted_spend\`, \`google_analyze_search_terms\`, \`go
 Extensions: \`google_add_sitelinks\`, \`google_add_callout_extensions\`, \`google_add_structured_snippets\`, \`google_list_campaign_extensions\`
 PMax: \`google_add_pmax_search_themes\`, \`google_get_pmax_search_themes\`, \`google_remove_pmax_search_themes\`, \`google_add_pmax_audience_signal\`
 
-### Meta Ads (27 tools)
+### Meta Ads (45 tools)
 Account: \`meta_get_account_info\` (call first — confirms currency)
 Campaigns: \`meta_list_campaigns\`, \`meta_get_insights\`, \`meta_pause_campaign\`, \`meta_enable_campaign\`, \`meta_create_campaign\`, \`meta_update_campaign\`, \`meta_duplicate\`
 Ad Sets: \`meta_list_ad_sets\`, \`meta_create_ad_set\`, \`meta_update_ad_set\`
@@ -232,7 +232,7 @@ Targeting: \`meta_search_targeting\`, \`meta_list_audiences\`, \`meta_create_cus
 Lead Forms: \`meta_list_lead_forms\`
 Analysis: \`meta_analyze_wasted_spend\`, \`meta_detect_creative_fatigue\`, \`meta_optimize_placements\`, \`meta_get_audience_insights\`
 
-### LinkedIn Ads (20 tools)
+### LinkedIn Ads (50 tools)
 Campaigns: \`linkedin_list_campaigns\`, \`linkedin_get_analytics\`, \`linkedin_pause_campaign\`, \`linkedin_enable_campaign\`, \`linkedin_update_campaign\`, \`linkedin_create_campaign\`, \`linkedin_clone_campaign\`
 Groups: \`linkedin_list_campaign_groups\`
 Creatives: \`linkedin_list_creatives\`, \`linkedin_create_creative\`, \`linkedin_upload_asset\`
@@ -242,7 +242,7 @@ Org: \`linkedin_get_organizations\`
 Insights: \`linkedin_list_conversions\`, \`linkedin_get_audience_insights\`, \`linkedin_analyze_creative_performance\`
 Analysis: \`linkedin_enable_campaign\`, \`linkedin_analyze_wasted_spend\`, \`linkedin_detect_creative_fatigue\`
 
-### TikTok Ads (18 tools)
+### TikTok Ads (38 tools)
 Campaigns: \`tiktok_list_campaigns\`, \`tiktok_get_reports\`, \`tiktok_pause_campaign\`, \`tiktok_enable_campaign\`, \`tiktok_update_campaign\`, \`tiktok_create_campaign\`
 Ad Groups: \`tiktok_list_ad_groups\`, \`tiktok_create_ad_group\`
 Ads: \`tiktok_create_ad\`, \`tiktok_get_ad_performance\`
@@ -563,20 +563,25 @@ export default function SetupPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-900 space-y-1 mb-2">
+                <p className="font-semibold">Important: Connector comes first</p>
+                <p>A Claude Skill is an instruction prompt — it tells Claude <em>how</em> to use Digital Rubix, but it cannot run any tools on its own. You must first add the Digital Rubix <strong>Connector</strong> (MCP server) under the <strong>Connect AI Client</strong> tab above. The Skill only makes Claude smarter about using the tools you've already connected.</p>
+              </div>
+
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-900 space-y-2">
                 <p className="font-semibold">What is a Claude Skill?</p>
                 <p>
-                  A Claude Skill is a set of instructions that tells Claude exactly how to use Digital Rubix — which tools to call, in what order, and when. Adding this skill makes Claude significantly smarter at managing your ad campaigns without you having to guide it every step.
+                  A Skill is a set of instructions that tells Claude exactly which tools to call, in what order, and when — for every ad management scenario. Adding this skill makes Claude dramatically smarter: it automatically runs campaign research before creating campaigns, checks for wasted spend, saves your business profile, and delivers cross-platform dashboards in one request.
                 </p>
                 <p className="font-medium mt-2">How to add it in Claude:</p>
                 <ol className="list-decimal list-inside space-y-1 text-blue-800">
                   <li>Go to Claude.ai → click your profile → <strong>Settings</strong></li>
-                  <li>Click <strong>Skills</strong> → <strong>+ Create skill</strong></li>
+                  <li>Click <strong>Skills</strong> → <strong>+ Create skill</strong> (or edit your existing Digital Rubix skill)</li>
                   <li>Copy the skill below and paste it into the skill editor</li>
                   <li>Name it <strong>"Digital Rubix Ads"</strong> and save</li>
                 </ol>
                 <p className="text-blue-700 text-xs mt-2">
-                  Once added, Claude will automatically use Digital Rubix tools whenever you ask about ads — no need to tell it to use the MCP server.
+                  Once added, Claude will automatically use Digital Rubix tools whenever you mention ads — no need to ask it to use the MCP server. This skill covers all 228 tools across Google Ads, Meta, LinkedIn, and TikTok.
                 </p>
               </div>
 
