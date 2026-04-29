@@ -6,6 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Plus, CheckCircle2, Link2, RefreshCw, Star, ChevronDown, ChevronUp,
   Building2, Search, X, Sparkles, Wrench, MessageSquare,
 } from "lucide-react";
@@ -545,6 +550,7 @@ function PlatformCard({ platform, isConnected, account, onConnect, onDisconnect,
 export default function ConnectionsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [confirmDisconnect, setConfirmDisconnect] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -656,12 +662,32 @@ export default function ConnectionsPage() {
               isConnected={isConnected}
               account={account}
               onConnect={() => handleConnect(platform.connectPath, platform.name)}
-              onDisconnect={() => { if (confirm(`Disconnect ${platform.name}?`)) disconnectMutation.mutate(platform.id); }}
-              isDisconnecting={disconnectMutation.isPending}
+              onDisconnect={() => setConfirmDisconnect({ id: platform.id, name: platform.name })}
+              isDisconnecting={disconnectMutation.isPending && disconnectMutation.variables === platform.id}
             />
           );
         })}
       </div>
+
+      <AlertDialog open={!!confirmDisconnect} onOpenChange={(open) => { if (!open) setConfirmDisconnect(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Disconnect {confirmDisconnect?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will remove your {confirmDisconnect?.name} connection. Your ad data won't be deleted, but AI tools for this platform will stop working until you reconnect.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (confirmDisconnect) { disconnectMutation.mutate(confirmDisconnect.id); setConfirmDisconnect(null); } }}
+            >
+              Disconnect
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

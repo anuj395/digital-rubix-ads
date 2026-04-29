@@ -4,6 +4,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -197,6 +202,7 @@ function UsersTab() {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const limit = 20;
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<{ id: string; email: string } | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "users", search, offset],
@@ -295,7 +301,7 @@ function UsersTab() {
                     <Button
                       size="sm" variant="ghost"
                       className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
-                      onClick={() => { if (confirm(`Delete ${u.email}?`)) deleteMutation.mutate(u.id); }}
+                      onClick={() => setConfirmDeleteUser({ id: u.id, email: u.email })}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>
@@ -320,6 +326,26 @@ function UsersTab() {
           </div>
         </div>
       )}
+
+      <AlertDialog open={!!confirmDeleteUser} onOpenChange={(open) => { if (!open) setConfirmDeleteUser(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete user?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete <span className="font-medium">{confirmDeleteUser?.email}</span> and all their data. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (confirmDeleteUser) { deleteMutation.mutate(confirmDeleteUser.id); setConfirmDeleteUser(null); } }}
+            >
+              Delete user
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -642,6 +668,7 @@ function AlertsTab() {
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [type, setType] = useState("info");
+  const [confirmDeleteAlert, setConfirmDeleteAlert] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "announcements"],
@@ -760,7 +787,7 @@ function AlertsTab() {
                     <Button
                       size="sm" variant="ghost"
                       className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10"
-                      onClick={() => { if (confirm("Delete this alert?")) deleteMutation.mutate(a.id); }}
+                      onClick={() => setConfirmDeleteAlert(a.id)}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>
@@ -771,6 +798,26 @@ function AlertsTab() {
           )}
         </CardContent>
       </Card>
+
+      <AlertDialog open={!!confirmDeleteAlert} onOpenChange={(open) => { if (!open) setConfirmDeleteAlert(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete alert?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove this announcement from all users. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (confirmDeleteAlert) { deleteMutation.mutate(confirmDeleteAlert); setConfirmDeleteAlert(null); } }}
+            >
+              Delete alert
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
