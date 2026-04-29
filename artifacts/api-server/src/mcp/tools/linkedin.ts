@@ -1134,4 +1134,191 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "linkedin_update_creative",
+    "Update a LinkedIn ad creative: change its status (ACTIVE/PAUSED), update the intro text (body copy), or update the call-to-action type.",
+    {
+      accountId: z.string().optional().describe("LinkedIn ad account URN (e.g. urn:li:sponsoredAccount:12345)"),
+      creativeId: z.string().describe("Creative URN (e.g. urn:li:sponsoredCreative:98765)"),
+      status: z.enum(["ACTIVE", "PAUSED", "DRAFT", "ARCHIVED"]).optional().describe("New status for the creative"),
+      introductoryText: z.string().optional().describe("New intro/body text (up to 600 chars)"),
+      callToActionLabel: z.enum(["APPLY", "DOWNLOAD", "GET_QUOTE", "LEARN_MORE", "REGISTER", "SIGN_UP", "SUBSCRIBE", "VISIT_WEBSITE", "CONTACT_US", "REQUEST_DEMO"]).optional().describe("New CTA button label"),
+    },
+    async ({ accountId, creativeId, status, introductoryText, callToActionLabel }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const patch: Record<string, any> = {};
+        if (status) patch.status = status;
+        if (introductoryText) patch.content = { textAd: { text: introductoryText } };
+        if (callToActionLabel) patch.variables = { data: { "com.linkedin.ads.SponsoredUpdateCreativeVariables": { callToAction: { actionType: callToActionLabel } } } };
+        await callLinkedInApi(account.accessToken, `adCreatives/${encodeURIComponent(creativeId)}`, "POST", { patch: { $set: patch } }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ updated: true, creative_id: creativeId, changes: { status, introductoryText, callToActionLabel } }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_create_message_ad",
+    "Create a LinkedIn Message Ad (InMail) creative — a personalized message delivered directly to the LinkedIn inbox of targeted members.",
+    {
+      accountId: z.string().optional().describe("LinkedIn ad account URN (e.g. urn:li:sponsoredAccount:12345)"),
+      campaignId: z.string().describe("Campaign ID or URN to attach this creative to"),
+      subject: z.string().describe("Message subject line (max 60 chars)"),
+      body: z.string().describe("Message body text (max 1000 chars, supports {firstName} personalization)"),
+      senderPersonUrn: z.string().describe("LinkedIn member URN of the sender (e.g. urn:li:person:abc123) — must be a Page Admin"),
+      landingPageUrl: z.string().describe("URL users land on when they click the CTA"),
+      ctaLabel: z.string().describe("Call-to-action button text (max 20 chars)"),
+    },
+    async ({ accountId, campaignId, subject, body, senderPersonUrn, landingPageUrl, ctaLabel }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const acctId = accountId ?? (account.metadata as any)?.accountId;
+        const campUrn = campaignId.startsWith("urn:") ? campaignId : `urn:li:sponsoredCampaign:${campaignId}`;
+        const result = await callLinkedInApi(account.accessToken, "adCreatives", "POST", {
+          account: acctId,
+          campaign: campUrn,
+          status: "DRAFT",
+          type: "SPONSORED_INMAILS",
+          variables: {
+            data: {
+              "com.linkedin.ads.SponsoredInMailCreativeVariables": {
+                sender: senderPersonUrn,
+                subject,
+                body,
+                callToActionLabel: ctaLabel,
+                landingPage: { landingPageUrl },
+              }
+            }
+          }
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, creative_id: result.id ?? result.creativeId, message: `Message Ad creative created (DRAFT). Set status to ACTIVE to start delivery.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_get_conversion_insights",
+    "Get conversion performance breakdown by campaign — shows conversion name, type, and conversion counts to understand which campaigns drive the most valuable actions.",
+    {
+      accountId: z.string().optional().describe("LinkedIn ad account URN (e.g. urn:li:sponsoredAccount:12345)"),
+      dateRange: z.object({ start: z.string().describe("Start date YYYY-MM-DD"), end: z.string().describe("End date YYYY-MM-DD") }).optional(),
+    },
+    async ({ accountId, dateRange }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const acctId = accountId ?? (account.metadata as any)?.accountId;
+        const params = new URLSearchParams({
+          q: "analytics", pivot: "CAMPAIGN", timeGranularity: "ALL_TIME",
+          dateRange: JSON.stringify(dateRange ?? { start: { year: new Date().getFullYear(), month: 1, day: 1 }, end: { year: new Date().getFullYear(), month: 12, day: 31 } }),
+          accounts: acctId,
+          fields: "externalWebsiteConversions,dateRange,pivotValues",
+        });
+        const data = await callLinkedInApi(account.accessToken, `adAnalytics?${params}`, "GET") as any;
+        const elements = (data.elements ?? []).map((e: any) => ({
+          campaign_urn: e.pivotValues?.[0],
+          conversions: e.externalWebsiteConversions,
+          date_range: e.dateRange,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ account_id: acctId, campaigns_analyzed: elements.length, conversion_data: elements }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_create_conversation_ad",
+    "Create a LinkedIn Conversation Ad creative — a choose-your-own-path message experience delivered to members' LinkedIn inbox with multiple CTA options.",
+    {
+      accountId: z.string().optional().describe("LinkedIn ad account URN (e.g. urn:li:sponsoredAccount:12345)"),
+      campaignId: z.string().describe("Campaign ID or URN to attach this creative to"),
+      subject: z.string().describe("Opening message subject line (max 60 chars)"),
+      introMessage: z.string().describe("Opening message body (max 500 chars)"),
+      senderPersonUrn: z.string().describe("LinkedIn member URN of the sender (e.g. urn:li:person:abc123)"),
+      ctaOptions: z.array(z.object({
+        label: z.string().describe("CTA button text (max 25 chars)"),
+        landingPageUrl: z.string().describe("Destination URL for this CTA"),
+      })).min(1).max(5).describe("CTA options shown to recipients (1–5 buttons)"),
+    },
+    async ({ accountId, campaignId, subject, introMessage, senderPersonUrn, ctaOptions }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const acctId = accountId ?? (account.metadata as any)?.accountId;
+        const campUrn = campaignId.startsWith("urn:") ? campaignId : `urn:li:sponsoredCampaign:${campaignId}`;
+        const result = await callLinkedInApi(account.accessToken, "adCreatives", "POST", {
+          account: acctId,
+          campaign: campUrn,
+          status: "DRAFT",
+          type: "SPONSORED_MESSAGE",
+          variables: {
+            data: {
+              "com.linkedin.ads.SponsoredMessageCreativeVariables": {
+                sender: senderPersonUrn,
+                subject,
+                introductoryMessage: introMessage,
+                callToActions: ctaOptions.map(cta => ({
+                  actionType: "VISIT_WEBSITE",
+                  callToActionLabel: cta.label,
+                  landingPage: { landingPageUrl: cta.landingPageUrl },
+                })),
+              }
+            }
+          }
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, creative_id: result.id ?? result.creativeId, cta_count: ctaOptions.length, message: `Conversation Ad creative created (DRAFT) with ${ctaOptions.length} CTA option(s).` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_get_page_analytics",
+    "Get LinkedIn Company Page analytics: follower growth, visitor demographics, post impressions, and engagement metrics.",
+    {
+      organizationUrn: z.string().describe("LinkedIn organization URN (e.g. urn:li:organization:12345) — get this from linkedin_get_organizations"),
+      timeRange: z.enum(["PAST_7_DAYS", "PAST_30_DAYS", "PAST_90_DAYS", "PAST_180_DAYS", "PAST_365_DAYS"]).default("PAST_30_DAYS").describe("Time period for analytics"),
+    },
+    async ({ organizationUrn, timeRange }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const daysMap: Record<string, number> = { "PAST_7_DAYS": 7, "PAST_30_DAYS": 30, "PAST_90_DAYS": 90, "PAST_180_DAYS": 180, "PAST_365_DAYS": 365 };
+        const days = daysMap[timeRange] ?? 30;
+        const endMs = Date.now();
+        const startMs = endMs - days * 24 * 60 * 60 * 1000;
+        const followerParams = new URLSearchParams({ q: "organizationalEntity", organizationalEntity: organizationUrn });
+        const visitorParams = new URLSearchParams({ q: "organizationalEntity", organizationalEntity: organizationUrn, timeIntervals: JSON.stringify({ timeGranularityType: "MONTH", startTime: startMs, endTime: endMs }) });
+        const [followerData, visitorData] = await Promise.all([
+          callLinkedInApi(account.accessToken, `organizationalEntityFollowerStatistics?${followerParams}`, "GET") as any,
+          callLinkedInApi(account.accessToken, `organizationalEntityPageStatistics?${visitorParams}`, "GET") as any,
+        ]);
+        const followerStats = followerData.elements?.[0];
+        const pageStats = (visitorData.elements ?? []).slice(0, 6).map((e: any) => ({
+          time_period: e.timeRange,
+          total_page_views: e.totalPageStatistics?.views?.allPageViews?.pageViews,
+          unique_visitors: e.totalPageStatistics?.views?.allPageViews?.uniquePageViews,
+          total_clicks: e.totalPageStatistics?.clicks?.mobileCustomButtonClickCounts,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({
+          organization_urn: organizationUrn,
+          time_range: timeRange,
+          total_followers: followerStats?.followerCounts?.organicFollowerCount,
+          paid_followers: followerStats?.followerCounts?.paidFollowerCount,
+          page_statistics: pageStats,
+        }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
 }
