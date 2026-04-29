@@ -10,6 +10,7 @@ import { registerGoogleAdsTools } from "./tools/google.js";
 import { registerMetaAdsTools } from "./tools/meta.js";
 import { registerLinkedInAdsTools } from "./tools/linkedin.js";
 import { registerTikTokAdsTools } from "./tools/tiktok.js";
+import { registerUtilityTools } from "./tools/utilities.js";
 import { logger } from "../lib/logger.js";
 
 export interface AuthContext {
@@ -121,6 +122,7 @@ export function createMcpServerForSession(auth: AuthContext) {
   registerMetaAdsTools(server, auth);
   registerLinkedInAdsTools(server, auth);
   registerTikTokAdsTools(server, auth);
+  registerUtilityTools(server, auth);
 
   return server;
 }

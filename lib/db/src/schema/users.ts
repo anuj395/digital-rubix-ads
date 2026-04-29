@@ -16,6 +16,7 @@ export const users = pgTable("users", {
   toolCallsUsed: integer("tool_calls_used").default(0).notNull(),
   toolCallsResetAt: timestamp("tool_calls_reset_at"),
   defaultAccountIds: json("default_account_ids"),
+  metadata: json("metadata"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

@@ -515,4 +515,259 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "meta_update_campaign",
+    "Update an existing Meta campaign — change name, status, budget, or objective.",
+    {
+      accountId: z.string().describe("Meta ad account ID (act_XXXXXXX)"),
+      campaignId: z.string().describe("Campaign ID to update"),
+      name: z.string().optional().describe("New campaign name"),
+      status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED"]).optional().describe("New status"),
+      dailyBudget: z.number().optional().describe("New daily budget in account currency (smallest unit, e.g. paise for INR)"),
+      lifetimeBudget: z.number().optional().describe("New lifetime budget in account currency"),
+    },
+    async ({ accountId: _accountId, campaignId, name, status, dailyBudget, lifetimeBudget }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const body: Record<string, any> = {};
+        if (name) body.name = name;
+        if (status) body.status = status;
+        if (dailyBudget) body.daily_budget = String(dailyBudget);
+        if (lifetimeBudget) body.lifetime_budget = String(lifetimeBudget);
+        const data = await postMetaApi(account.accessToken, campaignId, body);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ success: data.success, campaign_id: campaignId, message: "Campaign updated successfully." }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_update_ad",
+    "Update an existing Meta ad — change its name, status, or creative.",
+    {
+      adId: z.string().describe("Ad ID to update"),
+      name: z.string().optional().describe("New ad name"),
+      status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED"]).optional().describe("New status"),
+      creativeId: z.string().optional().describe("New creative ID to swap in"),
+    },
+    async ({ adId, name, status, creativeId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const body: Record<string, any> = {};
+        if (name) body.name = name;
+        if (status) body.status = status;
+        if (creativeId) body.creative = { creative_id: creativeId };
+        const data = await postMetaApi(account.accessToken, adId, body);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ success: data.success, ad_id: adId }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_pixels",
+    "List all Meta Pixels (tracking codes) connected to an ad account.",
+    {
+      accountId: z.string().describe("Meta ad account ID (act_XXXXXXX)"),
+    },
+    async ({ accountId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `${accountId}/adspixels`, { fields: "id,name,creation_time,last_fired_time,is_unavailable" });
+        return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_instagram_accounts",
+    "List Instagram accounts connected to the Meta Business account.",
+    {
+      accountId: z.string().describe("Meta ad account ID (act_XXXXXXX)"),
+    },
+    async ({ accountId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `${accountId}/instagram_accounts`, { fields: "id,username,profile_pic,followers_count,media_count" });
+        return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_search_targeting",
+    "Search Meta interest and behaviour targeting options by keyword. Returns targeting IDs to use when creating ad sets.",
+    {
+      query: z.string().describe("Keyword to search e.g. 'real estate', 'cricket', 'yoga'"),
+      type: z.enum(["interests", "behaviors", "demographics"]).default("interests").describe("Targeting type"),
+      accountId: z.string().describe("Meta ad account ID for context (act_XXXXXXX)"),
+    },
+    async ({ query, type, accountId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `search`, {
+          type: "adinterestsuggestion",
+          interest_list: JSON.stringify([query]),
+          account_id: accountId,
+        }).catch(() => null) as any;
+        const suggestData = await callMetaApi(account.accessToken, `search`, {
+          type: "adinterest",
+          q: query,
+          account_id: accountId,
+        });
+        const results = (suggestData.data ?? []).map((item: any) => ({
+          id: item.id,
+          name: item.name,
+          audienceSize: item.audience_size,
+          type: item.type,
+          path: item.path?.join(" > "),
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ query, type, results }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_detect_creative_fatigue",
+    "Detect creative fatigue by comparing ad frequency vs CTR. High frequency + declining CTR = fatigued creative that needs refreshing.",
+    {
+      accountId: z.string().describe("Meta ad account ID (act_XXXXXXX)"),
+      campaignId: z.string().optional().describe("Filter by specific campaign ID"),
+      lookbackDays: z.number().optional().describe("Days to analyse (default 14)"),
+    },
+    async ({ accountId, campaignId, lookbackDays = 14 }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const since = new Date(Date.now() - lookbackDays * 86400000).toISOString().slice(0, 10);
+        const until = new Date().toISOString().slice(0, 10);
+        const filterParam = campaignId ? JSON.stringify([{ field: "campaign.id", operator: "EQUAL", value: campaignId }]) : "[]";
+        const data = await callMetaApi(account.accessToken, `${accountId}/ads`, {
+          fields: `id,name,creative{id,name},insights.time_range({"since":"${since}","until":"${until}"}){impressions,clicks,ctr,frequency,spend,reach}`,
+          filtering: filterParam,
+          limit: "50",
+        });
+        const ads = (data.data ?? []).map((ad: any) => {
+          const ins = ad.insights?.data?.[0] ?? {};
+          const freq = parseFloat(ins.frequency ?? "0");
+          const ctr = parseFloat(ins.ctr ?? "0");
+          const fatigue = freq > 3 && ctr < 1 ? "🔴 HIGH FATIGUE — refresh creative immediately" : freq > 2 ? "🟡 MODERATE — monitor closely" : "🟢 HEALTHY";
+          return { adId: ad.id, adName: ad.name, frequency: freq.toFixed(2), ctr: ctr.toFixed(2) + "%", impressions: ins.impressions, spend: ins.spend, reach: ins.reach, fatigueStatus: fatigue };
+        });
+        const fatigued = ads.filter((a: any) => a.fatigueStatus.includes("HIGH"));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ total_ads: ads.length, fatigued_count: fatigued.length, ads }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_analyze_wasted_spend",
+    "Find Meta ad sets spending budget with poor performance (high cost, low CTR, zero purchases/leads). Returns ranked waste analysis with recommendations.",
+    {
+      accountId: z.string().describe("Meta ad account ID (act_XXXXXXX)"),
+      lookbackDays: z.number().optional().describe("Days to analyse (default 30)"),
+    },
+    async ({ accountId, lookbackDays = 30 }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const since = new Date(Date.now() - lookbackDays * 86400000).toISOString().slice(0, 10);
+        const until = new Date().toISOString().slice(0, 10);
+        const data = await callMetaApi(account.accessToken, `${accountId}/adsets`, {
+          fields: `id,name,status,insights.time_range({"since":"${since}","until":"${until}"}){impressions,clicks,ctr,spend,actions,cost_per_action_type}`,
+          limit: "50",
+        });
+        const adSets = (data.data ?? []).map((as: any) => {
+          const ins = as.insights?.data?.[0] ?? {};
+          const spend = parseFloat(ins.spend ?? "0");
+          const actions = (ins.actions ?? []);
+          const purchases = actions.find((a: any) => a.action_type === "purchase")?.value ?? 0;
+          const leads = actions.find((a: any) => a.action_type === "lead")?.value ?? 0;
+          const clicks = parseInt(ins.clicks ?? "0");
+          const ctr = parseFloat(ins.ctr ?? "0");
+          const isWasted = spend > 500 && parseInt(purchases) === 0 && parseInt(leads) === 0;
+          const recommendation = isWasted ? "⛔ Pause — spending with no conversions" : ctr < 0.5 ? "⚠️ Fix creative — very low CTR" : "✅ Performing";
+          return { adSetId: as.id, name: as.name, status: as.status, spend, clicks, ctr: ctr.toFixed(2) + "%", purchases, leads, recommendation };
+        }).sort((a: any, b: any) => b.spend - a.spend);
+        const wastedTotal = adSets.filter((a: any) => a.recommendation.includes("⛔")).reduce((s: number, a: any) => s + a.spend, 0);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ wasted_spend: wastedTotal.toFixed(2), adsets: adSets }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_lead_forms",
+    "List Meta Instant Experience lead gen forms connected to a Facebook Page.",
+    {
+      pageId: z.string().describe("Facebook Page ID (from meta_get_account_info pages list)"),
+    },
+    async ({ pageId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `${pageId}/leadgen_forms`, { fields: "id,name,status,leads_count,created_time,questions" });
+        return { content: [{ type: "text" as const, text: JSON.stringify(data.data ?? [], null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_optimize_placements",
+    "Analyse placement-level performance (Facebook Feed, Instagram, Reels, Stories, etc.) to identify best and worst performing placements.",
+    {
+      accountId: z.string().describe("Meta ad account ID (act_XXXXXXX)"),
+      campaignId: z.string().optional().describe("Filter by specific campaign"),
+      lookbackDays: z.number().optional().describe("Days to analyse (default 30)"),
+    },
+    async ({ accountId, campaignId, lookbackDays = 30 }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const since = new Date(Date.now() - lookbackDays * 86400000).toISOString().slice(0, 10);
+        const until = new Date().toISOString().slice(0, 10);
+        const level = campaignId ? "adset" : "account";
+        const filterParam = campaignId ? JSON.stringify([{ field: "campaign.id", operator: "EQUAL", value: campaignId }]) : "[]";
+        const data = await callMetaApi(account.accessToken, `${accountId}/insights`, {
+          level,
+          breakdowns: "publisher_platform,platform_position",
+          fields: "impressions,clicks,ctr,spend,actions,cost_per_action_type",
+          time_range: JSON.stringify({ since, until }),
+          filtering: filterParam,
+          limit: "50",
+        });
+        const placements = (data.data ?? []).map((p: any) => ({
+          platform: p.publisher_platform,
+          position: p.platform_position,
+          impressions: p.impressions,
+          clicks: p.clicks,
+          ctr: parseFloat(p.ctr ?? "0").toFixed(2) + "%",
+          spend: p.spend,
+          conversions: (p.actions ?? []).find((a: any) => ["purchase", "lead", "complete_registration"].includes(a.action_type))?.value ?? 0,
+        })).sort((a: any, b: any) => parseFloat(b.spend) - parseFloat(a.spend));
+        return { content: [{ type: "text" as const, text: JSON.stringify(placements, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
 }
