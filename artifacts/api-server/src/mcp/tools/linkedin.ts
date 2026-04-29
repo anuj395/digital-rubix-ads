@@ -1321,4 +1321,214 @@ export function registerLinkedInAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "linkedin_create_carousel_ad",
+    "Create a LinkedIn Carousel Ad creative — a sponsored post with 2–10 swipeable cards, each with its own image, headline, and landing URL. Great for storytelling and product showcases.",
+    {
+      accountId: z.string().optional().describe("LinkedIn ad account URN"),
+      campaignId: z.string().describe("Campaign ID or URN to attach this creative to"),
+      introText: z.string().describe("Lead text shown above the carousel (max 255 chars)"),
+      cards: z.array(z.object({
+        imageUrn: z.string().describe("LinkedIn image asset URN (upload with linkedin_upload_asset first)"),
+        headline: z.string().describe("Card headline (max 45 chars)"),
+        landingPageUrl: z.string().describe("Landing page URL for this card"),
+        description: z.string().optional().describe("Optional card description (max 70 chars)"),
+      })).min(2).max(10).describe("Carousel cards (2–10 items)"),
+    },
+    async ({ accountId, campaignId, introText, cards }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const acctId = accountId ?? (account.metadata as any)?.accountId;
+        const campUrn = campaignId.startsWith("urn:") ? campaignId : `urn:li:sponsoredCampaign:${campaignId}`;
+        const result = await callLinkedInApi(account.accessToken, "adCreatives", "POST", {
+          account: acctId, campaign: campUrn, status: "DRAFT", type: "SPONSORED_UPDATE_CAROUSEL",
+          variables: {
+            data: {
+              "com.linkedin.ads.SponsoredUpdateCreativeVariables": {
+                activity: {
+                  "com.linkedin.ugc.ShareContent": {
+                    shareCommentary: { text: introText },
+                    shareMediaCategory: "CAROUSEL",
+                    media: cards.map(c => ({
+                      status: "READY",
+                      media: c.imageUrn,
+                      title: { text: c.headline },
+                      description: c.description ? { text: c.description } : undefined,
+                      landingPage: { landingPageUrl: c.landingPageUrl },
+                    })),
+                  }
+                }
+              }
+            }
+          }
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, creative_id: result.id ?? result.creativeId, cards_count: cards.length, message: `Carousel ad created (DRAFT) with ${cards.length} cards.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_get_ad_analytics",
+    "Get ad (creative)-level analytics: impressions, clicks, CTR, spend, leads, conversions, and CPL broken down per creative for a campaign.",
+    {
+      accountId: z.string().optional().describe("LinkedIn ad account URN"),
+      campaignId: z.string().describe("Campaign URN or ID to get ad-level data for"),
+      startDate: z.object({ year: z.number(), month: z.number(), day: z.number() }).describe("Start date"),
+      endDate: z.object({ year: z.number(), month: z.number(), day: z.number() }).describe("End date"),
+    },
+    async ({ accountId, campaignId, startDate, endDate }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const campUrn = campaignId.startsWith("urn:") ? campaignId : `urn:li:sponsoredCampaign:${campaignId}`;
+        const params = new URLSearchParams({
+          q: "analytics", pivot: "CREATIVE", timeGranularity: "ALL_TIME",
+          dateRange: JSON.stringify({ start: startDate, end: endDate }),
+          campaigns: campUrn,
+          fields: "impressions,clicks,costInLocalCurrency,leadGenerationMailContactInfoShares,externalWebsiteConversions,dateRange,pivotValues",
+        });
+        const data = await callLinkedInApi(account.accessToken, `adAnalytics?${params}`, "GET") as any;
+        const creatives = (data.elements ?? []).map((e: any) => {
+          const cost = parseFloat(e.costInLocalCurrency ?? "0");
+          const clicks = e.clicks ?? 0;
+          const impr = e.impressions ?? 0;
+          const leads = e.leadGenerationMailContactInfoShares ?? 0;
+          const convs = e.externalWebsiteConversions ?? 0;
+          return {
+            creative_urn: e.pivotValues?.[0],
+            impressions: impr,
+            clicks,
+            ctr: impr > 0 ? `${((clicks / impr) * 100).toFixed(2)}%` : "0%",
+            spend: cost.toFixed(2),
+            cpc: clicks > 0 ? (cost / clicks).toFixed(2) : "N/A",
+            leads,
+            conversions: convs,
+            cpl: leads > 0 ? (cost / leads).toFixed(2) : "N/A",
+          };
+        });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, creatives_analyzed: creatives.length, creatives }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_create_document_ad",
+    "Create a LinkedIn Document Ad — a sponsored post featuring a downloadable PDF, whitepaper, or presentation. Documents drive high engagement and lead generation.",
+    {
+      accountId: z.string().optional().describe("LinkedIn ad account URN"),
+      campaignId: z.string().describe("Campaign ID or URN"),
+      introText: z.string().describe("Lead text shown above the document (max 255 chars)"),
+      documentUrn: z.string().describe("LinkedIn document asset URN (upload the PDF via LinkedIn Asset Upload API first)"),
+      documentTitle: z.string().describe("Document display title (max 70 chars)"),
+      callToActionLabel: z.enum(["DOWNLOAD", "LEARN_MORE", "GET_STARTED", "SIGN_UP", "REGISTER"]).default("DOWNLOAD"),
+    },
+    async ({ accountId, campaignId, introText, documentUrn, documentTitle, callToActionLabel }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const acctId = accountId ?? (account.metadata as any)?.accountId;
+        const campUrn = campaignId.startsWith("urn:") ? campaignId : `urn:li:sponsoredCampaign:${campaignId}`;
+        const result = await callLinkedInApi(account.accessToken, "adCreatives", "POST", {
+          account: acctId, campaign: campUrn, status: "DRAFT",
+          type: "SPONSORED_UPDATE",
+          variables: {
+            data: {
+              "com.linkedin.ads.SponsoredUpdateCreativeVariables": {
+                activity: {
+                  "com.linkedin.ugc.ShareContent": {
+                    shareCommentary: { text: introText },
+                    shareMediaCategory: "DOCUMENT",
+                    media: [{
+                      status: "READY",
+                      media: documentUrn,
+                      title: { text: documentTitle },
+                    }],
+                  }
+                },
+                callToAction: { actionType: callToActionLabel },
+              }
+            }
+          }
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, creative_id: result.id ?? result.creativeId, document_title: documentTitle, message: "Document Ad created (DRAFT). Set to ACTIVE to start delivery." }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_get_account_spend_summary",
+    "Get a LinkedIn ad account spend summary: total spend, impressions, clicks, leads, and conversions across all campaigns for a date range.",
+    {
+      accountId: z.string().optional().describe("LinkedIn ad account URN (e.g. urn:li:sponsoredAccount:12345)"),
+      startDate: z.object({ year: z.number(), month: z.number(), day: z.number() }).describe("Start date"),
+      endDate: z.object({ year: z.number(), month: z.number(), day: z.number() }).describe("End date"),
+    },
+    async ({ accountId, startDate, endDate }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const acctId = accountId ?? (account.metadata as any)?.accountId;
+        const params = new URLSearchParams({
+          q: "analytics", pivot: "ACCOUNT", timeGranularity: "ALL_TIME",
+          dateRange: JSON.stringify({ start: startDate, end: endDate }),
+          accounts: acctId,
+          fields: "impressions,clicks,costInLocalCurrency,leadGenerationMailContactInfoShares,externalWebsiteConversions,oneClickLeads",
+        });
+        const data = await callLinkedInApi(account.accessToken, `adAnalytics?${params}`, "GET") as any;
+        const el = data.elements?.[0] ?? {};
+        const cost = parseFloat(el.costInLocalCurrency ?? "0");
+        const clicks = el.clicks ?? 0;
+        const impr = el.impressions ?? 0;
+        const leads = (el.leadGenerationMailContactInfoShares ?? 0) + (el.oneClickLeads ?? 0);
+        const convs = el.externalWebsiteConversions ?? 0;
+        return { content: [{ type: "text" as const, text: JSON.stringify({
+          account_id: acctId,
+          date_range: { start: startDate, end: endDate },
+          total_spend: cost.toFixed(2),
+          impressions: impr,
+          clicks,
+          ctr: impr > 0 ? `${((clicks / impr) * 100).toFixed(2)}%` : "0%",
+          avg_cpc: clicks > 0 ? (cost / clicks).toFixed(2) : "N/A",
+          leads: leads,
+          cpl: leads > 0 ? (cost / leads).toFixed(2) : "N/A",
+          conversions: convs,
+          cost_per_conversion: convs > 0 ? (cost / convs).toFixed(2) : "N/A",
+        }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "linkedin_bulk_update_campaign_status",
+    "Update the status of multiple LinkedIn campaigns at once — pause, enable, or archive a list of campaigns in a single operation. Ideal for bulk campaign management.",
+    {
+      campaignIds: z.array(z.string()).min(1).max(20).describe("List of campaign IDs or URNs to update (max 20)"),
+      status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED", "CANCELED"]).describe("New status to apply to all specified campaigns"),
+    },
+    async ({ campaignIds, status }) => {
+      const account = await getLinkedInAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const results = await Promise.allSettled(campaignIds.map(id => {
+          const urn = id.startsWith("urn:") ? id : `urn:li:sponsoredCampaign:${id}`;
+          return callLinkedInApi(account.accessToken, `adCampaigns/${encodeURIComponent(urn)}`, "POST", { patch: { $set: { status } } });
+        }));
+        const succeeded = results.filter(r => r.status === "fulfilled").length;
+        const failed = results.filter(r => r.status === "rejected").length;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ total: campaignIds.length, succeeded, failed, new_status: status, campaign_ids: campaignIds }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("LinkedIn Ads", e) }], isError: true };
+      }
+    }
+  );
 }

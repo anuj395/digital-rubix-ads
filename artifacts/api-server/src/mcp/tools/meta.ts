@@ -1204,4 +1204,187 @@ export function registerMetaAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "meta_update_ad_set_targeting",
+    "Update the targeting on an existing Meta ad set: age range, genders, geo locations, interests, custom audiences, or device platforms.",
+    {
+      adSetId: z.string().describe("Ad set ID to update"),
+      ageMin: z.number().min(18).max(65).optional().describe("Minimum age (18–65)"),
+      ageMax: z.number().min(18).max(65).optional().describe("Maximum age (18–65)"),
+      genders: z.array(z.number()).optional().describe("Gender targeting: 1=male, 2=female, empty=all"),
+      countries: z.array(z.string()).optional().describe("ISO 2-letter country codes (e.g. ['US', 'GB', 'CA'])"),
+      cities: z.array(z.object({ key: z.string(), name: z.string() })).optional().describe("City targeting — each item has 'key' (from Meta Targeting Search) and 'name'"),
+      interestIds: z.array(z.string()).optional().describe("Interest IDs from Meta targeting search"),
+      customAudienceIds: z.array(z.string()).optional().describe("Custom audience IDs to include"),
+      excludedAudienceIds: z.array(z.string()).optional().describe("Custom audience IDs to exclude"),
+      devicePlatforms: z.array(z.enum(["mobile", "desktop"])).optional().describe("Limit to specific devices"),
+    },
+    async ({ adSetId, ageMin, ageMax, genders, countries, cities, interestIds, customAudienceIds, excludedAudienceIds, devicePlatforms }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const targeting: Record<string, any> = {};
+        if (ageMin != null) targeting.age_min = ageMin;
+        if (ageMax != null) targeting.age_max = ageMax;
+        if (genders?.length) targeting.genders = genders;
+        if (countries?.length || cities?.length) {
+          targeting.geo_locations = {};
+          if (countries?.length) targeting.geo_locations.countries = countries;
+          if (cities?.length) targeting.geo_locations.cities = cities;
+        }
+        if (interestIds?.length) targeting.flexible_spec = [{ interests: interestIds.map(id => ({ id })) }];
+        if (customAudienceIds?.length) targeting.custom_audiences = customAudienceIds.map(id => ({ id }));
+        if (excludedAudienceIds?.length) targeting.excluded_custom_audiences = excludedAudienceIds.map(id => ({ id }));
+        if (devicePlatforms?.length) targeting.device_platforms = devicePlatforms;
+        await postMetaApi(account.accessToken, adSetId, { targeting: JSON.stringify(targeting) });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ updated: true, ad_set_id: adSetId, targeting_fields_updated: Object.keys(targeting) }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_pages",
+    "List all Facebook Pages connected to this Meta Ads account. Required when creating Page Post ads or lead generation campaigns.",
+    {
+      adAccountId: z.string().describe("Meta ad account ID (e.g. act_123456789)"),
+    },
+    async ({ adAccountId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `${adAccountId}/promote_pages`, { fields: "id,name,category,fan_count,verification_status" }) as any;
+        const pages = (data.data ?? []).map((p: any) => ({ id: p.id, name: p.name, category: p.category, followers: p.fan_count, verified: p.verification_status }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ pages_found: pages.length, pages }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_get_reach_estimate",
+    "Estimate the audience size for a given set of targeting parameters before creating a campaign. Returns potential reach and daily estimates.",
+    {
+      adAccountId: z.string().describe("Meta ad account ID (e.g. act_123456789)"),
+      ageMin: z.number().min(18).max(65).default(18),
+      ageMax: z.number().min(18).max(65).default(65),
+      genders: z.array(z.number()).optional().describe("1=male, 2=female, omit for all"),
+      countries: z.array(z.string()).min(1).describe("ISO 2-letter country codes"),
+      interestIds: z.array(z.string()).optional().describe("Interest IDs from Meta targeting search"),
+      optimizationGoal: z.string().default("REACH").describe("Optimization goal (e.g. REACH, LINK_CLICKS, CONVERSIONS)"),
+    },
+    async ({ adAccountId, ageMin, ageMax, genders, countries, interestIds, optimizationGoal }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const targeting: Record<string, any> = { age_min: ageMin, age_max: ageMax, geo_locations: { countries } };
+        if (genders?.length) targeting.genders = genders;
+        if (interestIds?.length) targeting.flexible_spec = [{ interests: interestIds.map(id => ({ id })) }];
+        const data = await callMetaApi(account.accessToken, `${adAccountId}/reachestimate`, {
+          targeting_spec: JSON.stringify(targeting),
+          optimization_goal: optimizationGoal,
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({
+          estimated_mau_lower_bound: data.data?.estimate_mau_lower_bound ?? data.users_lower_bound,
+          estimated_mau_upper_bound: data.data?.estimate_mau_upper_bound ?? data.users_upper_bound,
+          estimate_ready: data.data?.estimate_ready ?? true,
+          targeting_summary: { age_range: `${ageMin}–${ageMax}`, countries, interests: interestIds?.length ?? 0 },
+        }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_list_product_catalogs",
+    "List all Meta product catalogs (for Dynamic Product Ads / Advantage+ Shopping). Returns catalog ID, name, product count, and feed status.",
+    {
+      businessId: z.string().describe("Meta Business Manager ID — found in Business Settings > Business Info"),
+    },
+    async ({ businessId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const data = await callMetaApi(account.accessToken, `${businessId}/owned_product_catalogs`, { fields: "id,name,product_count,vertical,event_stats" }) as any;
+        const catalogs = (data.data ?? []).map((c: any) => ({ id: c.id, name: c.name, product_count: c.product_count, vertical: c.vertical }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ catalogs_found: catalogs.length, catalogs }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_create_dynamic_product_ad",
+    "Create a Dynamic Product Ad (DPA) that automatically shows relevant products from a catalog to people based on their interest or website activity.",
+    {
+      adSetId: z.string().describe("Ad set ID (must have PRODUCT_CATALOG_SALES objective)"),
+      catalogId: z.string().describe("Product catalog ID from meta_list_product_catalogs"),
+      pageId: z.string().describe("Facebook Page ID from meta_list_pages"),
+      adName: z.string().describe("Internal name for this dynamic ad"),
+      primaryText: z.string().optional().describe("Primary ad text (supports {{product.name}} dynamic insertion)"),
+      ctaType: z.enum(["SHOP_NOW", "LEARN_MORE", "SIGN_UP", "SUBSCRIBE", "BOOK_NOW", "GET_QUOTE"]).default("SHOP_NOW"),
+    },
+    async ({ adSetId, catalogId, pageId, adName, primaryText, ctaType }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const adAccountRes = await callMetaApi(account.accessToken, adSetId, { fields: "account_id" }) as any;
+        const accountId = `act_${adAccountRes.account_id}`;
+        const creative = await postMetaApi(account.accessToken, `${accountId}/adcreatives`, {
+          name: `${adName} Creative`,
+          object_story_spec: JSON.stringify({
+            page_id: pageId,
+            template_data: {
+              call_to_action: { type: ctaType, value: { link: "{{product.url}}" } },
+              description: "{{product.description}}",
+              link: "{{product.url}}",
+              message: primaryText ?? "Check out {{product.name}}",
+              name: "{{product.name}}",
+            },
+          }),
+          product_set_id: catalogId,
+        }) as any;
+        const ad = await postMetaApi(account.accessToken, `${accountId}/ads`, {
+          name: adName,
+          adset_id: adSetId,
+          creative: JSON.stringify({ creative_id: creative.id }),
+          status: "PAUSED",
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, ad_id: ad.id, creative_id: creative.id, catalog_id: catalogId, message: `Dynamic Product Ad "${adName}" created (PAUSED). Enable to start showing personalized product ads.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "meta_duplicate_campaign",
+    "Duplicate an existing Meta campaign (including all its ad sets and ads) with a new name. Created in PAUSED status.",
+    {
+      campaignId: z.string().describe("ID of the campaign to duplicate"),
+      newName: z.string().describe("Name for the duplicated campaign"),
+      adAccountId: z.string().describe("Ad account ID (e.g. act_123456789)"),
+    },
+    async ({ campaignId, newName, adAccountId }) => {
+      const account = await getMetaAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const result = await postMetaApi(account.accessToken, `${campaignId}/copies`, {
+          campaign_id: campaignId,
+          deep_copy: "true",
+          status_option: "PAUSED",
+          rename_options: JSON.stringify({ rename_prefix: "", rename_suffix: ` - ${newName}` }),
+          ad_account_id: adAccountId,
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ copied: true, new_campaign_id: result.copied_campaign_id ?? result.id, original_campaign_id: campaignId, new_name: newName, message: "Campaign duplicated (PAUSED). Update budget and targeting before enabling." }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Meta Ads", e) }], isError: true };
+      }
+    }
+  );
 }

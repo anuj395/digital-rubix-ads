@@ -3,7 +3,7 @@ name: digital-rubix-ads
 description: Manage ad campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server. Use when the user wants to analyze performance, research keywords, create campaigns, optimize budgets, manage audiences, or audit ad accounts.
 ---
 
-Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (205 tools: Google 76 tools covering Search/PMax/Display/Smart Display/Shopping/Demand Gen/YouTube + full ad lifecycle (pause/enable ads & ad groups, update RSAs, shopping performance, auction insights, landing page analysis, customer match, labels, ad scheduling, geo exclusions, conversion tracking, optimization recommendations); Meta 39 tools covering image/video/carousel/lead-gen/OUTCOME_LEADS + custom conversions, image/video library, full ad set & ad lifecycle; LinkedIn 45 tools covering campaign groups CRUD, creative lifecycle (pause/enable/update/delete), lead form responses, conversion creation, demographic reports, audience forecasting, matched audiences, multi-account; TikTok 31 tools covering full ad lifecycle (list/pause/enable/update ads & ad groups), custom audiences, pixels, account info; plus monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, and anomaly detection across all 4 platforms).
+Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (228 tools: Google 81 tools covering Search/PMax/Display/Smart Display/Shopping/Demand Gen/YouTube + full ad lifecycle (pause/enable ads & ad groups, update RSAs, shopping performance, auction insights, landing page analysis, customer match, labels, ad scheduling, geo exclusions, conversion tracking, optimization recommendations); Meta 45 tools covering image/video/carousel/lead-gen/OUTCOME_LEADS + custom conversions, image/video library, full ad set & ad lifecycle; LinkedIn 50 tools covering campaign groups CRUD, creative lifecycle (pause/enable/update/delete), lead form responses, conversion creation, demographic reports, audience forecasting, matched audiences, multi-account; TikTok 38 tools covering full ad lifecycle (list/pause/enable/update ads & ad groups), custom audiences, pixels, account info; plus monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, and anomaly detection across all 4 platforms).
 
 ## When to Use This Skill
 
@@ -372,7 +372,7 @@ Workflow:
 
 ## Tool Reference
 
-### Google Ads Tools (76 tools)
+### Google Ads Tools (81 tools)
 
 **Account Management:**
 - `google_list_accounts` — list all Google Ads accounts accessible via your token
@@ -441,7 +441,7 @@ Workflow:
 
 ---
 
-### Meta Ads Tools (39 tools)
+### Meta Ads Tools (45 tools)
 
 **Account & Info:**
 - `meta_get_account_info` — **call first** — returns currency, timezone, pixels, pages. Essential before showing any budget values.
@@ -484,7 +484,7 @@ Workflow:
 
 ---
 
-### LinkedIn Ads Tools (45 tools)
+### LinkedIn Ads Tools (50 tools)
 
 **Campaign Management:**
 - `linkedin_list_campaigns` — list campaigns with status and metrics
@@ -522,7 +522,7 @@ Workflow:
 
 ---
 
-### TikTok Ads Tools (31 tools)
+### TikTok Ads Tools (38 tools)
 
 **Campaign Management:**
 - `tiktok_list_campaigns` — list all campaigns

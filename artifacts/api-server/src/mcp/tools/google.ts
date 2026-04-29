@@ -2776,4 +2776,187 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "google_get_impression_share",
+    "Get Search and Display impression share metrics per campaign: IS%, lost IS (budget), lost IS (rank), absolute top IS. Essential for understanding competitive positioning.",
+    {
+      customerId: z.string().optional(),
+      dateRange: z.enum(["LAST_7_DAYS", "LAST_14_DAYS", "LAST_30_DAYS", "THIS_MONTH", "LAST_MONTH"]).default("LAST_30_DAYS"),
+      campaignType: z.enum(["SEARCH", "DISPLAY", "ALL"]).default("ALL"),
+    },
+    async ({ customerId, dateRange, campaignType }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const typeFilter = campaignType !== "ALL" ? ` AND campaign.advertising_channel_type = '${campaignType}'` : "";
+        const query = `SELECT campaign.id, campaign.name, campaign.advertising_channel_type, metrics.search_impression_share, metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share, metrics.search_absolute_top_impression_share, metrics.content_impression_share, metrics.content_budget_lost_impression_share, metrics.content_rank_lost_impression_share FROM campaign WHERE campaign.status = 'ENABLED' AND segments.date DURING ${dateRange}${typeFilter} ORDER BY metrics.cost_micros DESC LIMIT 50`;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:search`, "POST", { query }, loginCustomerId) as any;
+        const campaigns = (data.results ?? []).map((r: any) => ({
+          id: r.campaign?.id,
+          name: r.campaign?.name,
+          type: r.campaign?.advertisingChannelType,
+          search_impression_share: r.metrics?.searchImpressionShare ? `${(r.metrics.searchImpressionShare * 100).toFixed(1)}%` : "N/A",
+          search_lost_is_budget: r.metrics?.searchBudgetLostImpressionShare ? `${(r.metrics.searchBudgetLostImpressionShare * 100).toFixed(1)}%` : "N/A",
+          search_lost_is_rank: r.metrics?.searchRankLostImpressionShare ? `${(r.metrics.searchRankLostImpressionShare * 100).toFixed(1)}%` : "N/A",
+          search_abs_top_is: r.metrics?.searchAbsoluteTopImpressionShare ? `${(r.metrics.searchAbsoluteTopImpressionShare * 100).toFixed(1)}%` : "N/A",
+          display_impression_share: r.metrics?.contentImpressionShare ? `${(r.metrics.contentImpressionShare * 100).toFixed(1)}%` : "N/A",
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ date_range: dateRange, campaigns_analyzed: campaigns.length, campaigns }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_create_shared_budget",
+    "Create a shared budget pool that can be used by multiple campaigns. Shared budgets let Google automatically allocate spend across campaigns for maximum efficiency.",
+    {
+      customerId: z.string().optional(),
+      budgetName: z.string().describe("Name for the shared budget (e.g. 'Brand Campaigns Pool')"),
+      dailyBudgetMicros: z.number().describe("Daily budget in micros (e.g. 50000000 = $50)"),
+      deliveryMethod: z.enum(["STANDARD", "ACCELERATED"]).default("STANDARD").describe("STANDARD = even delivery; ACCELERATED = spend as fast as possible"),
+    },
+    async ({ customerId, budgetName, dailyBudgetMicros, deliveryMethod }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const result = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
+          operations: [{ create: { name: budgetName, amountMicros: String(dailyBudgetMicros), deliveryMethod, explicitlyShared: true } }]
+        }, loginCustomerId) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, resource_name: result.results?.[0]?.resourceName, budget_name: budgetName, daily_budget_usd: (dailyBudgetMicros / 1_000_000).toFixed(2), message: `Shared budget "${budgetName}" created. Assign it to campaigns using google_update_campaign.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_list_shared_budgets",
+    "List all shared budgets in the account, showing name, daily amount, how many campaigns use each budget, and current spending.",
+    {
+      customerId: z.string().optional(),
+    },
+    async ({ customerId }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const query = `SELECT campaign_budget.id, campaign_budget.name, campaign_budget.amount_micros, campaign_budget.delivery_method, campaign_budget.reference_count, campaign_budget.status FROM campaign_budget WHERE campaign_budget.explicitly_shared = true AND campaign_budget.status != 'REMOVED'`;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:search`, "POST", { query }, loginCustomerId) as any;
+        const budgets = (data.results ?? []).map((r: any) => ({
+          id: r.campaignBudget?.id,
+          name: r.campaignBudget?.name,
+          daily_budget_usd: r.campaignBudget?.amountMicros ? (Number(r.campaignBudget.amountMicros) / 1_000_000).toFixed(2) : null,
+          delivery_method: r.campaignBudget?.deliveryMethod,
+          campaigns_using: r.campaignBudget?.referenceCount ?? 0,
+          status: r.campaignBudget?.status,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ shared_budgets: budgets.length, budgets }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_create_app_campaign",
+    "Create a Universal App Campaign (UAC) to drive app installs or in-app actions on Google Search, Display, YouTube, and Play Store.",
+    {
+      customerId: z.string().optional(),
+      campaignName: z.string().describe("Campaign name"),
+      appId: z.string().describe("App store ID (e.g. 'com.example.myapp' for Android or '123456789' for iOS)"),
+      appStore: z.enum(["GOOGLE_APP_STORE", "APPLE_APP_STORE"]).describe("Which app store"),
+      dailyBudgetMicros: z.number().describe("Daily budget in micros (e.g. 20000000 = $20)"),
+      targetCpiMicros: z.number().optional().describe("Target cost per install in micros (e.g. 2000000 = $2.00)"),
+      adTexts: z.array(z.string()).min(1).max(4).describe("Ad text lines (1–4, each max 25 chars)"),
+      startDate: z.string().optional().describe("Start date YYYYMMDD (default: today)"),
+    },
+    async ({ customerId, campaignName, appId, appStore, dailyBudgetMicros, targetCpiMicros, adTexts, startDate }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const budgetResult = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", {
+          operations: [{ create: { name: `${campaignName} Budget`, amountMicros: String(dailyBudgetMicros), deliveryMethod: "STANDARD" } }]
+        }, loginCustomerId) as any;
+        const budgetRN = budgetResult.results?.[0]?.resourceName;
+        const campaign: Record<string, any> = {
+          name: campaignName, status: "PAUSED",
+          advertisingChannelType: "MULTI_CHANNEL",
+          advertisingChannelSubType: "APP_CAMPAIGN",
+          appCampaignSetting: { appId, appStore, biddingStrategyGoalType: "OPTIMIZE_INSTALLS_TARGET_INSTALL_COST" },
+          campaignBudget: budgetRN,
+          startDate: startDate ?? new Date().toISOString().slice(0, 10).replace(/-/g, ""),
+        };
+        if (targetCpiMicros) campaign.targetCpa = { targetCpaMicros: String(targetCpiMicros) };
+        const campResult = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
+          operations: [{ create: campaign }]
+        }, loginCustomerId) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, campaign_resource_name: campResult.results?.[0]?.resourceName, app_id: appId, app_store: appStore, daily_budget_usd: (dailyBudgetMicros / 1_000_000).toFixed(2), ad_texts: adTexts, message: `App Campaign "${campaignName}" created (PAUSED). Add creative assets in Google Ads UI before enabling.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_get_account_performance_summary",
+    "Get a high-level account performance dashboard: total spend, clicks, impressions, conversions, ROAS, CTR, average CPC, and conversion rate across all active campaigns.",
+    {
+      customerId: z.string().optional(),
+      dateRange: z.enum(["LAST_7_DAYS", "LAST_14_DAYS", "LAST_30_DAYS", "THIS_MONTH", "LAST_MONTH", "LAST_90_DAYS"]).default("LAST_30_DAYS"),
+    },
+    async ({ customerId, dateRange }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const query = `SELECT metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value, metrics.ctr, metrics.average_cpc, metrics.conversion_rate FROM customer WHERE segments.date DURING ${dateRange}`;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:search`, "POST", { query }, loginCustomerId) as any;
+        const agg = (data.results ?? []).reduce((acc: any, r: any) => {
+          acc.impressions += Number(r.metrics?.impressions ?? 0);
+          acc.clicks += Number(r.metrics?.clicks ?? 0);
+          acc.cost_micros += Number(r.metrics?.costMicros ?? 0);
+          acc.conversions += Number(r.metrics?.conversions ?? 0);
+          acc.conversions_value += Number(r.metrics?.conversionsValue ?? 0);
+          return acc;
+        }, { impressions: 0, clicks: 0, cost_micros: 0, conversions: 0, conversions_value: 0 });
+        const spend = agg.cost_micros / 1_000_000;
+        return { content: [{ type: "text" as const, text: JSON.stringify({
+          date_range: dateRange,
+          total_spend_usd: spend.toFixed(2),
+          impressions: agg.impressions.toLocaleString(),
+          clicks: agg.clicks.toLocaleString(),
+          ctr: agg.impressions > 0 ? `${(agg.clicks / agg.impressions * 100).toFixed(2)}%` : "0%",
+          avg_cpc_usd: agg.clicks > 0 ? (spend / agg.clicks).toFixed(2) : "0",
+          conversions: agg.conversions.toFixed(0),
+          conversion_rate: agg.clicks > 0 ? `${(agg.conversions / agg.clicks * 100).toFixed(2)}%` : "0%",
+          conversion_value_usd: agg.conversions_value.toFixed(2),
+          roas: spend > 0 ? (agg.conversions_value / spend).toFixed(2) : "0",
+          cost_per_conversion_usd: agg.conversions > 0 ? (spend / agg.conversions).toFixed(2) : "N/A",
+        }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
 }

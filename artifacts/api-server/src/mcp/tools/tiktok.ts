@@ -1210,4 +1210,285 @@ export function registerTikTokAdsTools(server: McpServer, auth: AuthContext) {
       }
     }
   );
+
+  server.tool(
+    "tiktok_create_spark_ad",
+    "Create a Spark Ad by boosting an existing organic TikTok post as a paid ad. Spark Ads have higher engagement than standard in-feed ads.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      adGroupId: z.string().describe("Ad group ID to attach this Spark Ad to"),
+      adName: z.string().describe("Internal name for this ad"),
+      tiktokItemId: z.string().describe("TikTok post item ID (from the organic TikTok video URL) — the 'item_id' field from TikTok's API"),
+      callToAction: z.enum(["SHOP_NOW", "LEARN_MORE", "SIGN_UP", "DOWNLOAD", "CONTACT_US", "BOOK_NOW", "APPLY_NOW", "ORDER_NOW", "SUBSCRIBE"]).default("LEARN_MORE"),
+      landingPageUrl: z.string().optional().describe("Override landing page URL (optional — defaults to link in organic post)"),
+    },
+    async ({ advertiserId, adGroupId, adName, tiktokItemId, callToAction, landingPageUrl }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const body: Record<string, any> = {
+          advertiser_id: advertiserId,
+          adgroup_id: adGroupId,
+          ads: [{
+            ad_name: adName,
+            ad_format: "SINGLE_VIDEO",
+            tiktok_item_id: tiktokItemId,
+            call_to_action: callToAction,
+            operation_status: "DISABLE",
+          }]
+        };
+        if (landingPageUrl) body.ads[0].landing_page_url = landingPageUrl;
+        const data = await callTikTokApi(account.accessToken, "ad/create/", "POST", body) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, ad_id: data.data?.ad_ids?.[0], ad_name: adName, spark_post: tiktokItemId, message: "Spark Ad created (DISABLED). Enable to begin serving." }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_create_carousel_ad",
+    "Create a multi-image carousel (collection) ad on TikTok — show up to 10 product images in a swipeable format, each with its own headline and URL.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      adGroupId: z.string().describe("Ad group ID to attach this ad to"),
+      adName: z.string().describe("Internal name for this ad"),
+      cards: z.array(z.object({
+        imageId: z.string().describe("Image asset ID (upload via tiktok image upload first)"),
+        headline: z.string().describe("Card headline (max 40 chars)"),
+        landingPageUrl: z.string().describe("Landing page URL for this card"),
+      })).min(2).max(10).describe("Carousel cards (2–10 items)"),
+      callToAction: z.enum(["SHOP_NOW", "LEARN_MORE", "SIGN_UP", "DOWNLOAD", "ORDER_NOW", "CONTACT_US", "APPLY_NOW"]).default("SHOP_NOW"),
+      identity: z.object({ identityId: z.string(), identityType: z.enum(["TT_USER", "BC_AUTH_TT"]) }).optional().describe("TikTok identity to show as the ad author"),
+    },
+    async ({ advertiserId, adGroupId, adName, cards, callToAction, identity }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const adBody: Record<string, any> = {
+          ad_name: adName,
+          ad_format: "CAROUSEL_ADS",
+          call_to_action: callToAction,
+          operation_status: "DISABLE",
+          carousel_image_index: 0,
+          carousel_images: cards.map(c => ({ image_id: c.imageId, title: c.headline, website_url: c.landingPageUrl })),
+        };
+        if (identity) { adBody.identity_id = identity.identityId; adBody.identity_type = identity.identityType; }
+        const data = await callTikTokApi(account.accessToken, "ad/create/", "POST", {
+          advertiser_id: advertiserId, adgroup_id: adGroupId, ads: [adBody]
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, ad_id: data.data?.ad_ids?.[0], cards_count: cards.length, message: `Carousel ad "${adName}" created with ${cards.length} cards (DISABLED). Enable to serve.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_create_app_promotion_ad",
+    "Create an App Promotion (App Install) campaign on TikTok to drive app downloads from the App Store or Google Play.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      campaignName: z.string().describe("Campaign name"),
+      appId: z.string().describe("TikTok app ID (from TikTok for Business > Apps)"),
+      appPlatform: z.enum(["ANDROID", "IOS"]).describe("Target app platform"),
+      dailyBudget: z.number().describe("Daily budget in account currency (e.g. 50 for $50)"),
+      targetCpi: z.number().optional().describe("Target cost per install (optional)"),
+      adGroupName: z.string().describe("Ad group name"),
+      countryCodes: z.array(z.string()).describe("ISO 2-letter country codes to target"),
+    },
+    async ({ advertiserId, campaignName, appId, appPlatform, dailyBudget, targetCpi, adGroupName, countryCodes }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const campaign = await callTikTokApi(account.accessToken, "campaign/create/", "POST", {
+          advertiser_id: advertiserId,
+          campaign_name: campaignName,
+          objective_type: "APP_PROMOTION",
+          campaign_type: "REGULAR_CAMPAIGN",
+          operation_status: "DISABLE",
+          budget_mode: "BUDGET_MODE_DAY",
+          budget: dailyBudget,
+        }) as any;
+        const campaignId = campaign.data?.campaign_id;
+        const adGroup = await callTikTokApi(account.accessToken, "adgroup/create/", "POST", {
+          advertiser_id: advertiserId,
+          campaign_id: campaignId,
+          adgroup_name: adGroupName,
+          promotion_type: "APP_ANDROID",
+          app_id: appId,
+          location: countryCodes,
+          operation_status: "DISABLE",
+          budget_mode: "BUDGET_MODE_INFINITE",
+          optimization_goal: "INSTALL",
+          ...(targetCpi ? { bid_type: "BID_TYPE_MAX_CONVERSION", bid: targetCpi } : { bid_type: "BID_TYPE_NO_BID" }),
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({ created: true, campaign_id: campaignId, ad_group_id: adGroup.data?.adgroup_id, app_id: appId, platform: appPlatform, message: `App Promotion campaign created (DISABLED). Add video ads then enable.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_get_campaign_performance",
+    "Get campaign-level performance metrics: impressions, clicks, CTR, spend, CPC, CPM, conversions, and ROAS for a specific date range.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      campaignIds: z.array(z.string()).optional().describe("Specific campaign IDs to filter (omit for all campaigns)"),
+      startDate: z.string().describe("Start date YYYY-MM-DD"),
+      endDate: z.string().describe("End date YYYY-MM-DD"),
+    },
+    async ({ advertiserId, campaignIds, startDate, endDate }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const params = new URLSearchParams({
+          advertiser_id: advertiserId,
+          report_type: "BASIC",
+          dimensions: JSON.stringify(["campaign_id"]),
+          metrics: JSON.stringify(["campaign_name", "spend", "impressions", "clicks", "ctr", "cpc", "cpm", "conversions", "cost_per_conversion", "conversion_rate", "real_time_conversion"]),
+          data_level: "AUCTION_CAMPAIGN",
+          start_date: startDate,
+          end_date: endDate,
+          page_size: "50",
+          ...(campaignIds?.length ? { filtering: JSON.stringify([{ field_name: "campaign_ids", filter_type: "IN", filter_value: JSON.stringify(campaignIds) }]) } : {}),
+        });
+        const data = await callTikTokApi(account.accessToken, `report/integrated/get/?${params}`) as any;
+        const rows = (data.data?.list ?? []).map((r: any) => ({
+          campaign_id: r.dimensions?.campaign_id,
+          campaign_name: r.metrics?.campaign_name,
+          spend: r.metrics?.spend,
+          impressions: r.metrics?.impressions,
+          clicks: r.metrics?.clicks,
+          ctr: r.metrics?.ctr,
+          cpc: r.metrics?.cpc,
+          cpm: r.metrics?.cpm,
+          conversions: r.metrics?.conversions,
+          cost_per_conversion: r.metrics?.cost_per_conversion,
+          conversion_rate: r.metrics?.conversion_rate,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ date_range: `${startDate} to ${endDate}`, campaigns: rows.length, data: rows }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_list_creative_assets",
+    "List all video and image creative assets in the TikTok Ads asset library — shows asset ID, name, type, size, dimensions, and upload date.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      mediaType: z.enum(["IMAGE", "VIDEO", "ALL"]).default("ALL").describe("Filter by asset type"),
+    },
+    async ({ advertiserId, mediaType }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const results: any[] = [];
+        if (mediaType === "ALL" || mediaType === "IMAGE") {
+          const imgParams = new URLSearchParams({ advertiser_id: advertiserId, page_size: "50" });
+          const imgData = await callTikTokApi(account.accessToken, `file/image/ad/search/?${imgParams}`) as any;
+          (imgData.data?.list ?? []).forEach((a: any) => results.push({ id: a.image_id, name: a.file_name, type: "IMAGE", width: a.width, height: a.height, size: a.size, create_time: a.create_time }));
+        }
+        if (mediaType === "ALL" || mediaType === "VIDEO") {
+          const vidParams = new URLSearchParams({ advertiser_id: advertiserId, page_size: "50" });
+          const vidData = await callTikTokApi(account.accessToken, `file/video/ad/search/?${vidParams}`) as any;
+          (vidData.data?.list ?? []).forEach((a: any) => results.push({ id: a.video_id, name: a.file_name, type: "VIDEO", duration: a.duration, width: a.width, height: a.height, size: a.size, create_time: a.create_time }));
+        }
+        return { content: [{ type: "text" as const, text: JSON.stringify({ assets_found: results.length, assets: results }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_get_audience_reach_estimate",
+    "Estimate the potential audience reach for a given set of TikTok targeting parameters before launching a campaign.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      campaignType: z.enum(["AUCTION", "RESERVATION"]).default("AUCTION"),
+      objectiveType: z.enum(["TRAFFIC", "CONVERSIONS", "APP_PROMOTION", "VIDEO_VIEWS", "REACH", "LEAD_GENERATION"]).default("TRAFFIC"),
+      countryCodes: z.array(z.string()).describe("ISO 2-letter country codes"),
+      ageGroups: z.array(z.enum(["AGE_13_17", "AGE_18_24", "AGE_25_34", "AGE_35_44", "AGE_45_54", "AGE_55_100"])).optional(),
+      genders: z.array(z.enum(["GENDER_MALE", "GENDER_FEMALE"])).optional(),
+      languages: z.array(z.string()).optional().describe("Language codes (e.g. ['en', 'es'])"),
+      interestCategoryIds: z.array(z.string()).optional().describe("Interest category IDs from TikTok Ads Manager"),
+    },
+    async ({ advertiserId, campaignType, objectiveType, countryCodes, ageGroups, genders, languages, interestCategoryIds }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const targeting: Record<string, any> = { location: countryCodes };
+        if (ageGroups?.length) targeting.age = ageGroups;
+        if (genders?.length) targeting.gender = genders;
+        if (languages?.length) targeting.languages = languages;
+        if (interestCategoryIds?.length) targeting.interest_category = interestCategoryIds;
+        const data = await callTikTokApi(account.accessToken, "audience/reach/estimate/", "POST", {
+          advertiser_id: advertiserId,
+          campaign_type: campaignType,
+          objective_type: objectiveType,
+          targeting,
+        }) as any;
+        return { content: [{ type: "text" as const, text: JSON.stringify({
+          estimated_audience_size: data.data?.estimated_audience_size,
+          audience_size_lower: data.data?.audience_size_lower,
+          audience_size_upper: data.data?.audience_size_upper,
+          targeting_summary: { countries: countryCodes, age_groups: ageGroups, genders },
+        }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "tiktok_get_video_ad_insights",
+    "Get detailed video-level insights for TikTok ads: play rate, 2s/6s view rate, completion rate, average watch time, and engagement breakdown.",
+    {
+      advertiserId: z.string().describe("TikTok advertiser ID"),
+      adIds: z.array(z.string()).describe("List of ad IDs to analyze"),
+      startDate: z.string().describe("Start date YYYY-MM-DD"),
+      endDate: z.string().describe("End date YYYY-MM-DD"),
+    },
+    async ({ advertiserId, adIds, startDate, endDate }) => {
+      const account = await getTikTokAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const params = new URLSearchParams({
+          advertiser_id: advertiserId,
+          report_type: "BASIC",
+          dimensions: JSON.stringify(["ad_id"]),
+          metrics: JSON.stringify(["ad_name", "spend", "impressions", "video_play_actions", "video_watched_2s", "video_watched_6s", "video_views_p25", "video_views_p50", "video_views_p75", "video_views_p100", "average_video_play", "average_video_play_per_user", "profile_visits", "likes", "comments", "shares"]),
+          data_level: "AUCTION_AD",
+          start_date: startDate,
+          end_date: endDate,
+          filtering: JSON.stringify([{ field_name: "ad_ids", filter_type: "IN", filter_value: JSON.stringify(adIds) }]),
+        });
+        const data = await callTikTokApi(account.accessToken, `report/integrated/get/?${params}`) as any;
+        const insights = (data.data?.list ?? []).map((r: any) => ({
+          ad_id: r.dimensions?.ad_id,
+          ad_name: r.metrics?.ad_name,
+          spend: r.metrics?.spend,
+          impressions: r.metrics?.impressions,
+          play_rate: r.metrics?.impressions > 0 ? `${((r.metrics.video_play_actions / r.metrics.impressions) * 100).toFixed(1)}%` : "N/A",
+          view_2s_rate: r.metrics?.video_watched_2s,
+          view_6s_rate: r.metrics?.video_watched_6s,
+          completion_rate_25pct: r.metrics?.video_views_p25,
+          completion_rate_50pct: r.metrics?.video_views_p50,
+          completion_rate_75pct: r.metrics?.video_views_p75,
+          completion_rate_100pct: r.metrics?.video_views_p100,
+          avg_watch_time_secs: r.metrics?.average_video_play,
+          likes: r.metrics?.likes,
+          comments: r.metrics?.comments,
+          shares: r.metrics?.shares,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ date_range: `${startDate} to ${endDate}`, ads_analyzed: insights.length, insights }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("TikTok Ads", e) }], isError: true };
+      }
+    }
+  );
 }
