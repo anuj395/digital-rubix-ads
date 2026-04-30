@@ -187,6 +187,9 @@ export async function createMcpServerForSession(auth: AuthContext) {
         dynamicPrompt += `\nSKILL ${i + 1}: ${skill.name}${platformTag}\n${skill.content}\n`;
       });
       dynamicPrompt += `\n============================\nEnd of user custom skills. The ${activeSkills.length} skill(s) above MUST be followed for every task in this session.\n============================`;
+      logger.info({ userId: auth.userId, skillCount: activeSkills.length, skillNames: activeSkills.map(s => s.name) }, "Custom skills injected into MCP session prompt");
+    } else {
+      logger.info({ userId: auth.userId }, "No active custom skills for this user — using system defaults only");
     }
   } catch (e) {
     logger.error({ err: e }, "Failed to load user skills for MCP session");
