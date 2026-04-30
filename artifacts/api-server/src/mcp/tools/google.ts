@@ -76,7 +76,11 @@ async function callGoogleApi(
           const codes = errors.map((e: any) => {
             const errorCode = e.errorCode ? JSON.stringify(e.errorCode) : "";
             const msg = e.message ?? "";
-            return `${errorCode}${msg ? ": " + msg : ""}`;
+            // Capture location.fieldPathElements so we know WHICH field is invalid/missing
+            const fieldPath = e.location?.fieldPathElements
+              ? e.location.fieldPathElements.map((fp: any) => fp.fieldName ?? fp.index ?? "?").join(".")
+              : "";
+            return `${errorCode}${msg ? ": " + msg : ""}${fieldPath ? " [field: " + fieldPath + "]" : ""}`;
           }).join("; ");
           detail = `${parsed?.error?.message ?? ""} [${codes}]`;
         } else if (parsed?.error?.message) {
@@ -471,6 +475,10 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         };
         const budgetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignBudgets:mutate`, "POST", { operations: [budgetOp] }, loginCustomerId) as any;
         const budgetResourceName = budgetData.results?.[0]?.resourceName;
+        if (!budgetResourceName) {
+          logger.error({ msg: "Budget creation returned no resourceName", accountId: cleanId, budgetData: JSON.stringify(budgetData) });
+          return { content: [{ type: "text" as const, text: `Google Ads: Budget was created but returned no resource name. Raw response: ${JSON.stringify(budgetData)}` }], isError: true };
+        }
 
         const bidStrategy: Record<string, any> = {};
         if (biddingStrategy === "MAXIMIZE_CONVERSIONS") bidStrategy.maximizeConversions = {};
@@ -491,6 +499,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             ...bidStrategy,
           }
         };
+        logger.info({ msg: "Creating Google Ads campaign", accountId: cleanId, loginCustomerId, campaignBody: JSON.stringify(campaignOp) });
         const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", { operations: [campaignOp] }, loginCustomerId) as any;
         const campaignResourceName = campaignData.results?.[0]?.resourceName;
         const campaignId = campaignResourceName?.split("/").pop();
