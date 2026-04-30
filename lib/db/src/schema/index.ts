@@ -8,3 +8,4 @@ export * from "./platform_settings";
 export * from "./campaign_drafts";
 export * from "./assets";
 export * from "./oauth_codes";
+export * from "./user_skills";

@@ -1,8 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { db } from "@workspace/db";
-import { connectedAccounts, users, toolCalls } from "@workspace/db";
-import { eq, desc, gte } from "drizzle-orm";
+import { connectedAccounts, users, toolCalls, userSkills } from "@workspace/db";
+import { eq, desc, gte, and } from "drizzle-orm";
 import type { AuthContext } from "../server.js";
 
 const PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
@@ -490,6 +490,77 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
         return { content: [{ type: "text" as const, text: JSON.stringify({ message, task_id: taskId, action, remaining_tasks: tasks.length }) }] };
       } catch (e: any) {
         return { content: [{ type: "text" as const, text: `Error managing task: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "get_user_skills",
+    "Load all custom skills and preferences the user has set for their campaigns. Call this at the start of any session to understand the user's specific rules, brand guidelines, budget defaults, naming conventions, and platform preferences. Custom skills override or supplement the default system behavior.",
+    {},
+    async () => {
+      try {
+        const skills = await db.select().from(userSkills).where(
+          and(eq(userSkills.userId, auth.userId), eq(userSkills.isActive, true))
+        );
+        if (skills.length === 0) {
+          return { content: [{ type: "text" as const, text: JSON.stringify({ message: "No custom skills configured. Using system defaults.", custom_skills: [] }) }] };
+        }
+        const formatted = skills.map(s => ({
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          category: s.category,
+          instructions: s.content,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ message: `${skills.length} custom skill(s) loaded. Follow these instructions for this user's campaigns.`, custom_skills: formatted }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error loading skills: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "save_skill",
+    "Save a new custom skill or preference for the user. Use this when the user says 'remember to always...', 'save this as a rule', or 'add this to my defaults'. Skills are stored and automatically loaded in future sessions.",
+    {
+      name: z.string().describe("Short name for this skill (e.g. 'Real Estate Budget Defaults')"),
+      content: z.string().describe("The full instruction text to remember (e.g. 'Always set daily budget to ₹1500 for real estate clients and use MAXIMIZE_CLICKS bidding strategy')"),
+      description: z.string().optional().describe("Optional one-line summary of what this skill does"),
+      category: z.enum(["general", "google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"]).optional().default("general").describe("Which platform this skill applies to"),
+    },
+    async ({ name, content, description, category }) => {
+      try {
+        const [skill] = await db.insert(userSkills).values({
+          userId: auth.userId,
+          name: name.trim(),
+          description: description?.trim() ?? null,
+          content: content.trim(),
+          category: category ?? "general",
+          isActive: true,
+        }).returning();
+        return { content: [{ type: "text" as const, text: JSON.stringify({ message: `Skill "${skill.name}" saved. It will be loaded automatically in future sessions.`, skill_id: skill.id }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error saving skill: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "delete_skill",
+    "Delete a custom skill by its ID. Use when the user says 'forget that rule', 'remove that skill', or 'delete skill #X'.",
+    {
+      skill_id: z.number().describe("ID of the skill to delete (from get_user_skills output)"),
+    },
+    async ({ skill_id }) => {
+      try {
+        const [deleted] = await db.delete(userSkills)
+          .where(and(eq(userSkills.id, skill_id), eq(userSkills.userId, auth.userId)))
+          .returning();
+        if (!deleted) return { content: [{ type: "text" as const, text: `Skill #${skill_id} not found or does not belong to your account.` }], isError: true };
+        return { content: [{ type: "text" as const, text: `Skill "${deleted.name}" deleted successfully.` }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error deleting skill: ${e?.message}` }], isError: true };
       }
     }
   );
