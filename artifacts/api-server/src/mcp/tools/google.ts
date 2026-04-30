@@ -23,17 +23,25 @@ function resolveLoginCustomerId(metadata: any, customerId: string): string | und
   const flatten = (list: any[]): any[] =>
     list.flatMap((a) => (a.children?.length ? [a, ...flatten(a.children)] : [a]));
   const all = flatten(accounts);
+
+  // Find the root manager — the top-level MCC account stored in metadata.
+  const rootManager = accounts.find((a) => a.isManager);
+
   const target = all.find((a) => a.id === customerId);
-  if (!target) return undefined;
+  if (!target) {
+    // Account not found in stored metadata (e.g. user typed a customer ID manually).
+    // Fall back to the root manager so the login-customer-id header is always set.
+    return rootManager?.id;
+  }
   // If the target itself is a manager, use it as login-customer-id
   if (target.isManager) return customerId;
-  // If it has a parent MCC, use the top-level manager
+  // If it has a parent MCC, walk up to find the root manager
   if (target.parentId) {
-    // Walk up to find the root manager
     const parent = all.find((a) => a.id === target.parentId);
-    return parent?.isManager ? parent.id : target.parentId;
+    return parent?.isManager ? parent.id : (rootManager?.id ?? target.parentId);
   }
-  return undefined;
+  // Target is a direct client account — use root manager if one exists
+  return rootManager?.id;
 }
 
 async function callGoogleApi(

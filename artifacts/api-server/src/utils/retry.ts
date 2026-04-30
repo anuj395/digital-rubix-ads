@@ -75,7 +75,9 @@ export function formatApiError(platform: string, err: unknown): string {
     return `${platform} API: Resource not found. Check that the IDs you provided are correct.\n\nRaw error: ${msg}`;
   }
   if (msg.includes("400") || msg.includes("Bad Request")) {
-    return `${platform} API validation error. Raw error: ${msg}`;
+    // Extract the most useful part: the raw error already contains the Google Ads error code.
+    // Pass it through clearly so the AI can act on the actual error, not a vague summary.
+    return `${platform} API error (400): ${msg}\n\nIf this is a bidding strategy issue, try switching to MANUAL_CPC or MAXIMIZE_CLICKS — these work on accounts without conversion tracking history. If the error mentions CANNOT_OPERATE_ON_SERVING_ACCOUNT or ACCOUNT_PAUSED, the account is suspended and campaigns cannot be enabled (but can still be created in PAUSED state).`;
   }
   if (msg.includes("503") || msg.includes("Service Unavailable") || msg.includes("unavailable")) {
     return `${platform} API is temporarily unavailable. Try again in a moment.`;
