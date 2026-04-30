@@ -1322,8 +1322,106 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
   );
 
   server.tool(
+    "google_add_call_extension",
+    "Add a call extension (phone number) to a Google Ads campaign so your phone number appears below the ad.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      campaignId: z.string().describe("Campaign ID to add the call extension to"),
+      phoneNumber: z.string().describe("Phone number in E.164 format e.g. +919326939713"),
+      countryCode: z.string().default("IN").describe("Two-letter country code e.g. IN, US, AE"),
+    },
+    async ({ customerId, campaignId, phoneNumber, countryCode }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set. Use google_switch_account first." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const assetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/assets:mutate`, "POST", {
+          operations: [{ create: { name: `Call: ${phoneNumber}`, type: "CALL", callAsset: { countryCode, phoneNumber } } }]
+        }, loginCustomerId) as any;
+        const assetRn = assetData.results?.[0]?.resourceName;
+        if (!assetRn) throw new Error("No asset resource name returned");
+        await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignAssets:mutate`, "POST", {
+          operations: [{ create: { campaign: `customers/${cleanId}/campaigns/${campaignId}`, asset: assetRn, fieldType: "CALL" } }]
+        }, loginCustomerId);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ message: `Call extension ${phoneNumber} added to campaign ${campaignId}.`, asset_resource_name: assetRn }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_add_message_extension",
+    "Add a message (SMS) extension to a Google Ads campaign so users can tap to send a pre-filled SMS.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      campaignId: z.string().describe("Campaign ID to add the message extension to"),
+      phoneNumber: z.string().describe("Phone number to receive messages e.g. +919326939713"),
+      countryCode: z.string().default("IN").describe("Two-letter country code e.g. IN, US"),
+      messageText: z.string().default("I'm interested, please contact me").describe("Pre-filled SMS message text (max 100 chars)"),
+      extensionText: z.string().default("Send message").describe("Call-to-action text shown on the extension (max 25 chars)"),
+    },
+    async ({ customerId, campaignId, phoneNumber, countryCode, messageText, extensionText }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set. Use google_switch_account first." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const assetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/assets:mutate`, "POST", {
+          operations: [{ create: { name: `Message: ${phoneNumber}`, type: "MESSAGE", messageAsset: { countryCode, phoneNumber, text: extensionText, messageText } } }]
+        }, loginCustomerId) as any;
+        const assetRn = assetData.results?.[0]?.resourceName;
+        if (!assetRn) throw new Error("No asset resource name returned");
+        await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignAssets:mutate`, "POST", {
+          operations: [{ create: { campaign: `customers/${cleanId}/campaigns/${campaignId}`, asset: assetRn, fieldType: "BUSINESS_MESSAGE" } }]
+        }, loginCustomerId);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ message: `Message extension added to campaign ${campaignId}. Users can now SMS ${phoneNumber}.`, asset_resource_name: assetRn }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_add_structured_snippets",
+    "Add structured snippet extensions to a Google Ads campaign. Shows a list of features under a header (e.g. 'Amenities: Pool, Gym, Parking').",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+      campaignId: z.string().describe("Campaign ID to add structured snippets to"),
+      header: z.string().describe("Snippet header — must be a Google-approved value like 'Amenities', 'Services', 'Types', 'Brands', 'Destinations', 'Featured Hotels', 'Courses', 'Degree Programs', 'Insurance Coverage', 'Models', 'Neighborhoods', 'Service Catalog', 'Shows', 'Styles'"),
+      values: z.array(z.string()).min(3).max(10).describe("3–10 snippet values (max 25 chars each) e.g. ['Pool', 'Gym', 'Rooftop']"),
+    },
+    async ({ customerId, campaignId, header, values }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set. Use google_switch_account first." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const assetData = await callGoogleApi(account.accessToken, `customers/${cleanId}/assets:mutate`, "POST", {
+          operations: [{ create: { name: `Snippet: ${header}`, type: "STRUCTURED_SNIPPET", structuredSnippetAsset: { header, values } } }]
+        }, loginCustomerId) as any;
+        const assetRn = assetData.results?.[0]?.resourceName;
+        if (!assetRn) throw new Error("No asset resource name returned");
+        await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignAssets:mutate`, "POST", {
+          operations: [{ create: { campaign: `customers/${cleanId}/campaigns/${campaignId}`, asset: assetRn, fieldType: "STRUCTURED_SNIPPET" } }]
+        }, loginCustomerId);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ message: `Structured snippet "${header}: ${values.join(", ")}" added to campaign ${campaignId}.`, asset_resource_name: assetRn }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
     "google_list_campaign_extensions",
-    "List all extensions (sitelinks, callouts, structured snippets) attached to a campaign.",
+    "List all extensions (sitelinks, callouts, call, message, structured snippets) attached to a campaign.",
     {
       customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
       campaignId: z.string().describe("Campaign ID to inspect"),
