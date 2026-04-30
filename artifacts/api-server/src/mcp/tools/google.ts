@@ -1272,9 +1272,9 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const assetOps = sitelinks.map(sl => ({
           create: {
             name: `Sitelink: ${sl.linkText}`,
+            finalUrls: [sl.finalUrl],        // finalUrls belongs on the Asset, not SitelinkAsset
             sitelinkAsset: {
               linkText: sl.linkText,
-              finalUrls: [sl.finalUrl],
               ...(sl.description1 ? { description1: sl.description1 } : {}),
               ...(sl.description2 ? { description2: sl.description2 } : {}),
             }
