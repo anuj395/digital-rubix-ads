@@ -101,6 +101,48 @@ function noAccount() {
   return { content: [{ type: "text" as const, text: "No Google Ads account connected. Visit your Digital Rubix dashboard to connect Google Ads." }], isError: true };
 }
 
+/**
+ * Queries the Google Ads API to get the account's current status.
+ * Returns { status, canMutate, reason } where canMutate=false means creating campaigns will fail.
+ */
+async function getAccountStatus(
+  accessToken: string,
+  cleanId: string,
+  loginCustomerId: string | undefined,
+): Promise<{ status: string; canMutate: boolean; reason?: string }> {
+  try {
+    const query = `SELECT customer.id, customer.descriptive_name, customer.status, customer.currency_code FROM customer LIMIT 1`;
+    const data = await callGoogleApi(
+      accessToken,
+      `customers/${cleanId}/googleAds:searchStream`,
+      "POST",
+      { query },
+      loginCustomerId,
+    ) as any[];
+    const customer = data[0]?.results?.[0]?.customer;
+    if (!customer) return { status: "UNKNOWN", canMutate: false, reason: "Could not retrieve account details." };
+    const status: string = customer.status ?? "UNKNOWN";
+    // SUSPENDED and CANCELED accounts cannot have campaigns created via API
+    if (status === "SUSPENDED") {
+      return { status, canMutate: false, reason: `Account ${cleanId} is SUSPENDED by Google. This typically means there is an unpaid balance, policy violation, or the account was cancelled. Please log in to ads.google.com and resolve the account suspension before creating campaigns.` };
+    }
+    if (status === "CANCELED") {
+      return { status, canMutate: false, reason: `Account ${cleanId} is permanently CANCELED and cannot accept new campaigns.` };
+    }
+    // PAUSED and ENABLED accounts can both have campaigns created (campaigns just won't serve if account is paused)
+    return { status, canMutate: true };
+  } catch (e: any) {
+    // If we can't query status, the account is likely inaccessible
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg.includes("403") || msg.includes("PERMISSION_DENIED")) {
+      return { status: "INACCESSIBLE", canMutate: false, reason: `No access to account ${cleanId}. Check that this account is managed under your connected MCC, or reconnect your Google Ads account.` };
+    }
+    // Otherwise return unknown — don't block on status-check failure
+    logger.warn({ msg: "Could not check account status before campaign creation", accountId: cleanId, error: msg });
+    return { status: "UNKNOWN", canMutate: true };
+  }
+}
+
 export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
   server.tool(
     "google_list_accounts",
@@ -135,6 +177,38 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             : `Google Ads Accounts:\n\n${lines.join("\n")}\n\nCurrently active: ${primaryId ?? "none selected"}\nTo switch, use the google_switch_account tool with the client account ID.`,
         }],
       };
+    }
+  );
+
+  server.tool(
+    "google_check_account_status",
+    "Check the status of a Google Ads account before performing operations. Returns account status (ENABLED, PAUSED, SUSPENDED, CANCELED), whether mutations are allowed, and actionable guidance if there is a problem. Call this first whenever a campaign creation fails or when targeting an account that isn't the default active account.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
+    },
+    async ({ customerId }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const query = `SELECT customer.id, customer.descriptive_name, customer.status, customer.currency_code, customer.time_zone, customer.manager FROM customer LIMIT 1`;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query }, loginCustomerId) as any[];
+        const customer = data[0]?.results?.[0]?.customer;
+        if (!customer) return { content: [{ type: "text" as const, text: `Could not retrieve account details for ${cleanId}. The account may be inaccessible.` }], isError: true };
+        const status: string = customer.status ?? "UNKNOWN";
+        const canMutate = status !== "SUSPENDED" && status !== "CANCELED";
+        let guidance = "";
+        if (status === "SUSPENDED") guidance = " → Account suspended by Google. Check unpaid balance or policy issues at ads.google.com.";
+        else if (status === "CANCELED") guidance = " → Account permanently canceled. Cannot create campaigns.";
+        else if (status === "PAUSED") guidance = " → Account paused (billing suspended). Campaigns can be CREATED but won't serve until account is reactivated.";
+        else if (status === "ENABLED") guidance = " → Account is active. Campaign creation should work normally.";
+        return { content: [{ type: "text" as const, text: JSON.stringify({ accountId: cleanId, name: customer.descriptiveName, status, canMutate, currency: customer.currencyCode, timeZone: customer.timeZone, isManager: customer.manager, guidance }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
     }
   );
 
@@ -380,6 +454,13 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const cleanId = activeId.replace(/-/g, "");
         if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set. Use google_switch_account first, or pass a customer ID explicitly." }], isError: true };
         const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+
+        // Check account status BEFORE attempting any mutations
+        const accountStatus = await getAccountStatus(account.accessToken, cleanId, loginCustomerId);
+        if (!accountStatus.canMutate) {
+          return { content: [{ type: "text" as const, text: `Cannot create campaign: ${accountStatus.reason}` }], isError: true };
+        }
+
         const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
         const budgetOp = {
           create: {

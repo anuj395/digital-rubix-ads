@@ -48,8 +48,9 @@ RULES:
 (9) Meta Campaign Flow: get_account_info → create_campaign → upload_asset → create_ad_set → create_ad_creative → create_ad.
 (10) LinkedIn Campaign Flow: search_targeting → create_campaign → upload_asset → create_creative → set_targeting.
 (11) TikTok Campaign Flow: search_location → create_campaign → upload_asset → create_ad_group → create_ad.
-(12) ACCOUNT STATUS: Zero-balance accounts and account-paused accounts CAN still have campaigns created — they are created in PAUSED state and can be enabled when the account is funded. Never refuse to create a campaign solely because the account balance is zero or the account status is paused. If a Google Ads API error occurs, always retry with bidding_strategy=MANUAL_CPC or MAXIMIZE_CLICKS before giving up — these strategies work on all account types including those without conversion tracking history.
-(13) GOOGLE ADS BIDDING: For new accounts or accounts without conversion history, default to MAXIMIZE_CLICKS. Use MAXIMIZE_CONVERSIONS or TARGET_CPA only when the user explicitly requests it or the account already has conversion tracking set up.`;
+(12) ACCOUNT STATUS: PAUSED and zero-balance accounts CAN still have campaigns created via the API — campaigns are created in PAUSED state and can be enabled once the account is funded. Only SUSPENDED or CANCELED accounts block campaign creation. Never refuse to create a campaign solely because balance is zero or the account status is paused.
+(13) GOOGLE ADS BIDDING: For new accounts or accounts without conversion history, always default to MAXIMIZE_CLICKS. Only use MAXIMIZE_CONVERSIONS or TARGET_CPA when the user explicitly requests it or the account already has conversion tracking set up — these strategies require conversion history and will fail on fresh accounts.
+(14) CAMPAIGN CREATION FAILURES: If google_create_search_campaign (or any campaign creation) fails, ALWAYS call google_check_account_status next to find out the exact account state. The tool returns canMutate (true/false) and clear guidance. If canMutate=false, explain the issue to the user with the exact reason returned. If canMutate=true, retry with a simpler bidding strategy (MAXIMIZE_CLICKS or MANUAL_CPC).`;
 
 type AuthResult =
   | { ok: true; auth: AuthContext }
