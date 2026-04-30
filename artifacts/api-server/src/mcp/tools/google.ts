@@ -5,6 +5,7 @@ import { db } from "@workspace/db";
 import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import type { AuthContext } from "../server.js";
+import { logger } from "../../lib/logger.js";
 
 async function getGoogleAccount(userId: string) {
   const [account] = await db.select().from(connectedAccounts)
@@ -82,6 +83,14 @@ async function callGoogleApi(
           detail = parsed.error.message;
         }
       } catch (_) {}
+      // Log raw error so server logs reveal the actual Google Ads error code
+      logger.error({
+        msg: "Google Ads API error",
+        status: res.status,
+        path,
+        loginCustomerId,
+        detail,
+      });
       throw new Error(`Google Ads API error ${res.status}: ${detail}`);
     }
     return res.json() as Promise<unknown>;
