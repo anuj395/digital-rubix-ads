@@ -496,7 +496,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             networkSettings: { targetGoogleSearch: true, targetSearchNetwork: true, targetContentNetwork: false },
             startDate: (startDate ?? new Date().toISOString().slice(0, 10)).replace(/-/g, ""),
             ...(endDate ? { endDate: endDate.replace(/-/g, "") } : {}),
-            containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING",
+            containsEuPoliticalAdvertising: 3,
             ...bidStrategy,
           }
         };
@@ -539,7 +539,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         else if (biddingStrategy === "TARGET_CPA") bidStrategy.targetCpa = { targetCpaMicros };
         else bidStrategy.manualCpm = {};
         const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
-          operations: [{ create: { name: campaignName, advertisingChannelType: "DISPLAY", status: "PAUSED", campaignBudget: budgetResourceName, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING", ...bidStrategy } }]
+          operations: [{ create: { name: campaignName, advertisingChannelType: "DISPLAY", status: "PAUSED", campaignBudget: budgetResourceName, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: 3, ...bidStrategy } }]
         }, loginCustomerId) as any;
         const campaignId = campaignData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, message: `Display campaign "${campaignName}" created successfully.` }) }] };
@@ -577,7 +577,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const budgetRN = budgetData.results?.[0]?.resourceName;
         const bidStrategy: Record<string, any> = targetCpaMicros ? { targetCpa: { targetCpaMicros } } : { maximizeConversionValue: {} };
         const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
-          operations: [{ create: { name: campaignName, advertisingChannelType: "PERFORMANCE_MAX", status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING", ...bidStrategy } }]
+          operations: [{ create: { name: campaignName, advertisingChannelType: "PERFORMANCE_MAX", status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: 3, ...bidStrategy } }]
         }) as any;
         const campaignRN = campaignData.results?.[0]?.resourceName;
         const campaignId = campaignRN?.split("/").pop();
@@ -996,7 +996,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         else if (biddingStrategyType === "MANUAL_CPC") bidStrategy.manualCpc = { enhancedCpcEnabled: false };
         else bidStrategy.targetSpend = {};
         const newCampaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
-          operations: [{ create: { name: newName, advertisingChannelType: source.campaign.advertisingChannelType, status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING", ...bidStrategy } }]
+          operations: [{ create: { name: newName, advertisingChannelType: source.campaign.advertisingChannelType, status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: 3, ...bidStrategy } }]
         }, loginCustomerId) as any;
         const newCampaignId = newCampaignData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ new_campaign_id: newCampaignId, message: `Campaign duplicated as "${newName}" (ID: ${newCampaignId}). Campaign is PAUSED — enable when ready.` }) }] };
@@ -1468,7 +1468,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const budgetRN = budgetData.results?.[0]?.resourceName;
         const bidStrategy = targetCpaMicros ? { targetCpa: { targetCpaMicros } } : { maximizeConversions: {} };
         const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
-          operations: [{ create: { name: campaignName, advertisingChannelType: "DEMAND_GEN", status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING", ...bidStrategy } }]
+          operations: [{ create: { name: campaignName, advertisingChannelType: "DEMAND_GEN", status: "PAUSED", campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: 3, ...bidStrategy } }]
         }, loginCustomerId) as any;
         const campaignId = campaignData.results?.[0]?.resourceName?.split("/").pop();
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_id: campaignId, message: `Demand Gen campaign "${campaignName}" created. Status: PAUSED. Add creative assets to launch.` }) }] };
@@ -1560,7 +1560,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const budgetRN = budgetData.results?.[0]?.resourceName;
         const bidStrategy = targetCpaMicros ? { targetCpa: { targetCpaMicros } } : { maximizeConversions: {} };
         const campaignData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
-          operations: [{ create: { name: campaignName, advertisingChannelType: "VIDEO", advertisingChannelSubType: "VIDEO_ACTION", status, campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING", ...bidStrategy } }]
+          operations: [{ create: { name: campaignName, advertisingChannelType: "VIDEO", advertisingChannelSubType: "VIDEO_ACTION", status, campaignBudget: budgetRN, startDate: new Date().toISOString().slice(0, 10).replace(/-/g, ""), containsEuPoliticalAdvertising: 3, ...bidStrategy } }]
         }, loginCustomerId) as any;
         const campaignId = campaignData.results?.[0]?.resourceName?.split("/").pop();
         const agData = await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroups:mutate`, "POST", {
@@ -1910,7 +1910,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
         const budgetRN = budgetData.results?.[0]?.resourceName;
         const biddingStrategy: any = targetCpaMicros ? { targetCpa: { targetCpaMicros } } : targetRoas ? { targetRoas: { targetRoas: targetRoas / 100 } } : { maximizeConversions: {} };
         const campData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaigns:mutate`, "POST", {
-          operations: [{ create: { name: campaignName, status: "PAUSED", campaignBudget: budgetRN, advertisingChannelType: "DISPLAY", advertisingChannelSubType: "DISPLAY_SMART_CAMPAIGN", containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING", ...biddingStrategy } }]
+          operations: [{ create: { name: campaignName, status: "PAUSED", campaignBudget: budgetRN, advertisingChannelType: "DISPLAY", advertisingChannelSubType: "DISPLAY_SMART_CAMPAIGN", containsEuPoliticalAdvertising: 3, ...biddingStrategy } }]
         }, loginCustomerId) as any;
         const campRN = campData.results?.[0]?.resourceName;
         return { content: [{ type: "text" as const, text: JSON.stringify({ campaign_resource_name: campRN, campaign_name: campaignName, type: "SMART_DISPLAY", status: "PAUSED", daily_budget_micros: dailyBudgetMicros, bidding: targetCpaMicros ? `Target CPA: $${(targetCpaMicros / 1000000).toFixed(2)}` : targetRoas ? `Target ROAS: ${targetRoas}%` : "Maximize Conversions", message: `Smart Display campaign "${campaignName}" created in PAUSED state. Add headlines, descriptions, images and logos as responsive display ads, then enable when ready.` }) }] };
@@ -2468,7 +2468,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
             create: {
               name: campaignName, status: "PAUSED", campaignBudget: budgetRN,
               advertisingChannelType: "SHOPPING",
-              containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING",
+              containsEuPoliticalAdvertising: 3,
               shoppingSetting: { merchantId: parseInt(merchantCenterId), salesCountry: countryOfSale, campaignPriority: { LOW: 0, MEDIUM: 1, HIGH: 2 }[campaignPriority] },
               ...biddingConfig,
             }
@@ -3011,7 +3011,7 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
           advertisingChannelSubType: "APP_CAMPAIGN",
           appCampaignSetting: { appId, appStore, biddingStrategyGoalType: "OPTIMIZE_INSTALLS_TARGET_INSTALL_COST" },
           campaignBudget: budgetRN,
-          containsEuPoliticalAdvertising: "NOT_EU_POLITICAL_ADVERTISING",
+          containsEuPoliticalAdvertising: 3,
           startDate: startDate ?? new Date().toISOString().slice(0, 10).replace(/-/g, ""),
         };
         if (targetCpiMicros) campaign.targetCpa = { targetCpaMicros: String(targetCpiMicros) };
