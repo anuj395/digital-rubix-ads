@@ -3,8 +3,8 @@ import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { Request, Response } from "express";
 import { db } from "@workspace/db";
-import { apiKeys, toolCalls, users } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { apiKeys, toolCalls, users, userSkills } from "@workspace/db";
+import { eq, sql, and } from "drizzle-orm";
 import { createHash } from "crypto";
 import { registerGoogleAdsTools } from "./tools/google.js";
 import { registerMetaAdsTools } from "./tools/meta.js";
@@ -170,11 +170,32 @@ export function createToolCatalog(): Record<string, ToolCatalogEntry[]> {
   return catalog;
 }
 
-export function createMcpServerForSession(auth: AuthContext) {
+export async function createMcpServerForSession(auth: AuthContext) {
+  // Inject user's active custom skills directly into the system prompt so
+  // they are always enforced — no tool call required from the AI.
+  let dynamicPrompt = SYSTEM_PROMPT;
+  try {
+    const activeSkills = await db
+      .select()
+      .from(userSkills)
+      .where(and(eq(userSkills.userId, auth.userId), eq(userSkills.isActive, true)));
+
+    if (activeSkills.length > 0) {
+      dynamicPrompt += `\n\n============================\nUSER CUSTOM SKILLS — THESE ARE MANDATORY HIGH-PRIORITY RULES FOR THIS SESSION.\nOverride any conflicting system defaults. Follow ALL of them without exception.\n============================\n`;
+      activeSkills.forEach((skill, i) => {
+        const platformTag = skill.category !== "general" ? ` [${skill.category}]` : "";
+        dynamicPrompt += `\nSKILL ${i + 1}: ${skill.name}${platformTag}\n${skill.content}\n`;
+      });
+      dynamicPrompt += `\n============================\nEnd of user custom skills. The ${activeSkills.length} skill(s) above MUST be followed for every task in this session.\n============================`;
+    }
+  } catch (e) {
+    logger.error({ err: e }, "Failed to load user skills for MCP session");
+  }
+
   const server = new McpServer({
     name: "digital-rubix-mcp",
     version: "2.0.0",
-    instructions: SYSTEM_PROMPT,
+    instructions: dynamicPrompt,
   });
 
   // Intercept every server.tool() registration to auto-record usage.
@@ -241,7 +262,7 @@ export async function handleMcpSse(req: Request, res: Response) {
   transports.set(sessionId, transport);
   res.on("close", () => transports.delete(sessionId));
 
-  const server = createMcpServerForSession(auth);
+  const server = await createMcpServerForSession(auth);
   await server.connect(transport);
   logger.info({ sessionId, userId: auth.userId }, "MCP SSE session started");
 }
@@ -275,7 +296,7 @@ export async function handleMcpPost(req: Request, res: Response) {
 
   const { auth } = result;
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-  const server = createMcpServerForSession(auth);
+  const server = await createMcpServerForSession(auth);
   await server.connect(transport);
   await transport.handleRequest(req, res, req.body);
   logger.info({ userId: auth.userId }, "MCP Streamable HTTP request handled");
