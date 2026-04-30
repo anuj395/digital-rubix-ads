@@ -115,7 +115,7 @@ async function getAccountStatus(
   loginCustomerId: string | undefined,
 ): Promise<{ status: string; canMutate: boolean; reason?: string }> {
   try {
-    const query = `SELECT customer.id, customer.descriptive_name, customer.status, customer.currency_code FROM customer LIMIT 1`;
+    const query = `SELECT customer.id, customer.descriptive_name, customer.status, customer.currency_code, customer.manager FROM customer LIMIT 1`;
     const data = await callGoogleApi(
       accessToken,
       `customers/${cleanId}/googleAds:searchStream`,
@@ -126,6 +126,11 @@ async function getAccountStatus(
     const customer = data[0]?.results?.[0]?.customer;
     if (!customer) return { status: "UNKNOWN", canMutate: false, reason: "Could not retrieve account details." };
     const status: string = customer.status ?? "UNKNOWN";
+    const isManager: boolean = customer.manager === true;
+    // Manager (MCC) accounts cannot have campaigns created directly in them
+    if (isManager) {
+      return { status, canMutate: false, reason: `Account ${cleanId} is a MANAGER (MCC) account. Campaigns can only be created in CLIENT accounts, not manager accounts. Use google_list_accounts to see the list of client accounts under this MCC, then switch to a client account with google_switch_account before creating campaigns.` };
+    }
     // SUSPENDED and CANCELED accounts cannot have campaigns created via API
     if (status === "SUSPENDED") {
       return { status, canMutate: false, reason: `Account ${cleanId} is SUSPENDED by Google. This typically means there is an unpaid balance, policy violation, or the account was cancelled. Please log in to ads.google.com and resolve the account suspension before creating campaigns.` };
