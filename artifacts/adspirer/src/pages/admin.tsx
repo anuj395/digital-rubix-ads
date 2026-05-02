@@ -19,11 +19,11 @@ import {
   Users, Activity, Zap, DollarSign, Globe, TrendingUp,
   Trash2, Search, ChevronLeft, ChevronRight, Server, CheckCircle, XCircle, Clock,
   CreditCard, Bell, Settings, Mail, AlertTriangle, Info, CheckCircle2, Send, ToggleLeft, ToggleRight, RotateCcw,
-  Key, ExternalLink, Copy, Link2, ShieldCheck, Eye, EyeOff, Save, BookOpen, ChevronDown, ChevronUp, AlertCircle, Image, FileVideo, Layers,
+  Key, ExternalLink, Copy, Link2, ShieldCheck, Eye, EyeOff, Save, BookOpen, ChevronDown, ChevronUp, AlertCircle, Image, FileVideo, Layers, BarChart3,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Integrations", "Alerts", "Tool Calls", "MCP Tools", "Campaign Log", "Asset Library", "Token Expiry"] as const;
+const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Integrations", "Looker Templates", "Alerts", "Tool Calls", "MCP Tools", "Campaign Log", "Asset Library", "Token Expiry"] as const;
 type Tab = typeof TABS[number];
 
 const PLATFORM_ICONS: Record<string, string> = {
@@ -1800,9 +1800,184 @@ function TokenExpiryTab() {
   );
 }
 
+function LookerTemplatesTab() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin", "looker-templates"],
+    queryFn: () => apiFetch("/api/admin/looker-templates").then((r) => r.json()),
+  });
+
+  const templates: Array<{
+    id: string; platform: string; template: string; name: string; description: string;
+    reportId: string; configured: boolean; envVar: string; source: "db" | "env" | "none";
+  }> = data?.templates ?? [];
+
+  const saveMutation = useMutation({
+    mutationFn: async (updates: Record<string, string>) => {
+      const res = await apiFetch("/api/admin/looker-templates", {
+        method: "PATCH",
+        body: JSON.stringify({ updates }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.error ?? "Failed to save");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Saved", description: "Looker template IDs updated." });
+      setDrafts({});
+      queryClient.invalidateQueries({ queryKey: ["admin", "looker-templates"] });
+    },
+    onError: (e: any) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+  });
+
+  const dirtyDrafts = Object.fromEntries(
+    Object.entries(drafts).filter(([id, v]) => {
+      const original = templates.find((t) => t.id === id)?.reportId ?? "";
+      return v !== original;
+    })
+  );
+  const dirtyCount = Object.keys(dirtyDrafts).length;
+
+  const handleSave = () => {
+    if (dirtyCount === 0) {
+      toast({ title: "No changes", description: "Edit at least one template ID first." });
+      return;
+    }
+    saveMutation.mutate(dirtyDrafts);
+  };
+
+  const handleClear = (id: string) => {
+    setDrafts((d) => ({ ...d, [id]: "" }));
+  };
+
+  if (isLoading) return <div className="text-muted-foreground text-sm">Loading templates…</div>;
+
+  const groups = templates.reduce<Record<string, typeof templates>>((acc, t) => {
+    (acc[t.platform] ??= []).push(t);
+    return acc;
+  }, {});
+
+  return (
+    <div className="space-y-5">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <BarChart3 className="w-4 h-4" />
+            Looker Studio Report Templates
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <p className="text-muted-foreground">
+            Pre-designed Looker Studio reports that users land on when they click "Open in Looker" or ask the AI for a dashboard.
+            Paste the report ID from your published Looker Studio report URL — for example, the part after
+            <code className="font-mono bg-muted px-1 rounded mx-1">/reporting/</code>
+            in <code className="font-mono bg-muted px-1 rounded text-xs">https://lookerstudio.google.com/reporting/<b>YOUR-ID</b>/page/...</code>
+          </p>
+          <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs">
+            <div className="font-medium text-blue-900 mb-1">How to publish a template</div>
+            <ol className="list-decimal pl-4 space-y-0.5 text-blue-800">
+              <li>Build the report in Looker Studio with parameterised data sources for Google Ads / GA4.</li>
+              <li>Click <em>Share</em> → set "Anyone on the internet with the link can view".</li>
+              <li>Copy the report ID from the URL and paste it below.</li>
+              <li>When users click "Open in Looker", their account ID is wired into the parameters automatically.</li>
+            </ol>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Database overrides take priority over the matching <code className="font-mono">LOOKER_*_REPORT_ID</code> environment variable.
+            Leave blank to use the env var (or fall back to a blank Looker report with the data source pre-wired).
+          </p>
+        </CardContent>
+      </Card>
+
+      {Object.entries(groups).map(([platform, items]) => (
+        <Card key={platform}>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm capitalize">{platform.replace("_", " ")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {items.map((t) => {
+              const draftValue = drafts[t.id];
+              const value = draftValue !== undefined ? draftValue : t.reportId;
+              const dirty = value !== t.reportId;
+              return (
+                <div key={t.id} className="border rounded p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-sm">{t.name}</span>
+                        {t.configured ? (
+                          <Badge className="bg-green-100 text-green-700 border-green-200 text-[10px]">configured</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] text-muted-foreground">blank report</Badge>
+                        )}
+                        <Badge variant="outline" className="text-[10px] uppercase">{t.source}</Badge>
+                        {dirty && <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px]">unsaved</Badge>}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">{t.description}</p>
+                      <p className="text-[10px] text-muted-foreground mt-1 font-mono">env: {t.envVar}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      className="h-8 text-xs font-mono flex-1"
+                      placeholder="paste Looker Studio report ID (UUID)"
+                      value={value}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [t.id]: e.target.value }))}
+                    />
+                    {value && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={() => window.open(`https://lookerstudio.google.com/reporting/${value}`, "_blank", "noopener,noreferrer")}
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 text-xs text-muted-foreground hover:text-destructive"
+                      onClick={() => handleClear(t.id)}
+                      disabled={!value}
+                    >
+                      Clear
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      ))}
+
+      <div className="flex items-center justify-end gap-2 sticky bottom-0 bg-background/95 backdrop-blur py-3 border-t">
+        <span className="text-xs text-muted-foreground mr-auto">
+          {dirtyCount === 0
+            ? "No unsaved changes"
+            : `${dirtyCount} unsaved change${dirtyCount === 1 ? "" : "s"}`}
+        </span>
+        <Button variant="outline" size="sm" disabled={dirtyCount === 0} onClick={() => setDrafts({})}>
+          Discard
+        </Button>
+        <Button size="sm" onClick={handleSave} disabled={saveMutation.isPending || dirtyCount === 0}>
+          <Save className="w-3.5 h-3.5 mr-1.5" />
+          {saveMutation.isPending ? "Saving…" : "Save changes"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 const TAB_ICONS: Record<string, any> = {
   "Overview": TrendingUp, "Users": Users, "Payments": DollarSign,
-  "Payment Settings": Settings, "Integrations": Key, "Alerts": Bell,
+  "Payment Settings": Settings, "Integrations": Key,
+  "Looker Templates": BarChart3, "Alerts": Bell,
   "Tool Calls": Activity, "MCP Tools": Server,
   "Campaign Log": Layers, "Asset Library": BookOpen, "Token Expiry": Clock,
 };
@@ -1810,12 +1985,14 @@ const TAB_ICONS: Record<string, any> = {
 const TAB_FROM_URL: Record<string, Tab> = {
   overview: "Overview", users: "Users", payments: "Payments",
   "payment-settings": "Payment Settings", integrations: "Integrations",
+  "looker-templates": "Looker Templates",
   alerts: "Alerts", "tool-calls": "Tool Calls", "mcp-tools": "MCP Tools",
   "campaign-log": "Campaign Log", "asset-library": "Asset Library", "token-expiry": "Token Expiry",
 };
 const TAB_TO_URL: Record<string, string> = {
   Overview: "overview", Users: "users", Payments: "payments",
   "Payment Settings": "payment-settings", Integrations: "integrations",
+  "Looker Templates": "looker-templates",
   Alerts: "alerts", "Tool Calls": "tool-calls", "MCP Tools": "mcp-tools",
   "Campaign Log": "campaign-log", "Asset Library": "asset-library", "Token Expiry": "token-expiry",
 };
@@ -1890,6 +2067,7 @@ export default function AdminPage() {
         {activeTab === "Payments" && <PaymentsTab />}
         {activeTab === "Payment Settings" && <PaymentSettingsTab />}
         {activeTab === "Integrations" && <IntegrationsTab />}
+        {activeTab === "Looker Templates" && <LookerTemplatesTab />}
         {activeTab === "Alerts" && <AlertsTab />}
         {activeTab === "Tool Calls" && <ToolCallsTab />}
         {activeTab === "MCP Tools" && <McpToolsTab />}

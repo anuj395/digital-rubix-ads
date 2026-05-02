@@ -70,10 +70,17 @@ Campaigns (7 incl. get_campaign, list_ad_accounts), Ad Groups (4 incl. pause/ena
 Core (6: echo_test, connections_status, usage_status, business_profile, generate_report), Benchmarks (2), Monitoring (3), Scheduling (3), plus `generate_looker_studio_link` (Looker dashboards for Google Ads / GA4).
 
 ### Looker Studio Integration (Tier 1 — Linking API)
-- Backend route: `artifacts/api-server/src/routes/looker.ts` exposing `GET /api/looker/templates` and `GET /api/looker/link?platform=google_ads|ga4&account_id=&template=`.
-- Builds URLs at `https://lookerstudio.google.com/reporting/create?` with optional `c.reportId` (env vars `LOOKER_<PLATFORM>_<TEMPLATE>_REPORT_ID`), `r.reportName`, and `ds.<alias>.connector` + per-connector account ID parameters (`customerId` for Google Ads, `propertyId` for GA4). Both IDs are de-hyphenated before insertion.
-- Ownership validation: for `google_ads`, the supplied `account_id` must be in the user's stored MCC tree (`connectedAccounts.metadata.customerAccounts` — flattened recursively) or match `googleCustomerId` — otherwise 403. For `ga4`, the ID must be a numeric property ID (>=6 digits) — otherwise 400.
-- Frontend buttons: per-customer "Open in Looker Studio" button on the Google Ads platform card (dashboard + connections) and a small "Looker" link on every non-manager MCC child row. GA4 dashboards are accessible via the MCP tool only (since GA4 property IDs aren't currently fetched during Google OAuth — the AI must collect the property ID from the user).
+- Backend route: `artifacts/api-server/src/routes/looker.ts` exposing `GET /api/looker/templates`, `GET /api/looker/ga4-properties`, and `GET /api/looker/link?platform=google_ads|ga4&account_id=&template=`.
+- Builds URLs at `https://lookerstudio.google.com/reporting/create?` with optional `c.reportId`, `r.reportName`, and `ds.<alias>.connector` + per-connector account ID parameters (`customerId` for Google Ads, `propertyId` for GA4). Both IDs are de-hyphenated before insertion.
+- **Report ID resolution priority**: (1) DB override in `platform_settings.looker_templates` (set via admin UI), (2) env var `LOOKER_<PLATFORM>_<TEMPLATE>_REPORT_ID`, (3) blank report (Looker creates a new report with the connector pre-wired).
+- **Admin-configurable templates**: `GET/PATCH /api/admin/looker-templates` (gated by `adminOnly`) reads/writes the override map. PATCH validates that keys match known `platform:template` IDs and that values are strings. The new "Looker Templates" admin tab provides per-template editors with source badges (`db`/`env`/`none`), dirty-state tracking, and bulk save/discard.
+- Ownership validation: for `google_ads`, the supplied `account_id` must be in the user's stored MCC tree (`connectedAccounts.metadata.customerAccounts` — flattened recursively) or match `googleCustomerId` — otherwise 403. For `ga4`, the ID must be in the user's stored `ga4Properties` (auto-detected at OAuth time) — otherwise 403 with the available list. Falls back to numeric regex (`/^\d{6,}$/`) when no GA4 properties are stored.
+- Frontend buttons: per-customer "Open in Looker Studio" button on the Google Ads platform card (dashboard + connections), small "Looker" link on every non-manager MCC child row, and a per-property "Open in Looker" button rendered by `GA4PropertiesPicker` under the Google Ads connection card on the Connections page.
+
+### GA4 Auto-Detection
+- Google OAuth scope now includes `analytics.readonly`. After the `/api/oauth/google/callback`, `fetchGA4Properties()` calls the Analytics Admin API (`accountSummaries.list`) and stores the flattened result in `connected_accounts.metadata.ga4Properties: [{propertyId, displayName, accountName, parent}]`. Failures are caught so the OAuth flow always completes.
+- Manual refresh: `GET /api/oauth/google/ga4-properties?refresh=true` re-fetches and persists.
+- The `generate_looker_studio_link` MCP tool auto-selects when the user has exactly one GA4 property; with multiple properties it returns an error listing the available IDs.
 
 ## Error Handling (S10)
 
@@ -156,6 +163,7 @@ Price IDs configured per plan via env vars: `STRIPE_PLUS_PRICE_ID`, `STRIPE_PRO_
   - `GET /api/admin/token-expiry` — OAuth token expiry status
   - `GET/POST/DELETE /api/admin/credentials` — credential management
   - `GET/POST /api/admin/settings` — platform settings
+  - `GET/PATCH /api/admin/looker-templates` — Looker Studio template ID overrides (per template, persisted in `platform_settings.looker_templates`)
 
 ## Key Commands
 

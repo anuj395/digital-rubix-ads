@@ -608,50 +608,62 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
           }
           resolvedName = ownedAccounts.get(resolvedAccountId) ?? conn.accountName ?? `Account ${resolvedAccountId}`;
         } else {
+          const { flattenGA4Properties } = await import("../../routes/looker.js");
+          const ga4Props = (conn.metadata as { ga4Properties?: Array<{ propertyId: string; displayName: string; accountName?: string }> } | null)?.ga4Properties ?? [];
+          const ownedGA4 = flattenGA4Properties(ga4Props);
+
           if (!resolvedAccountId) {
+            if (ownedGA4.size === 1) {
+              const onlyId = Array.from(ownedGA4.keys())[0];
+              if (onlyId) {
+                resolvedAccountId = onlyId;
+              }
+            } else if (ownedGA4.size > 1) {
+              const list = Array.from(ownedGA4.entries()).slice(0, 10).map(([id, name]) => `  - ${id} (${name})`).join("\n");
+              return {
+                content: [{ type: "text" as const, text: `Multiple GA4 properties available — please specify which one with account_id:\n${list}` }],
+                isError: true,
+              };
+            } else {
+              return {
+                content: [{ type: "text" as const, text: "For GA4, account_id is required and must be the GA4 numeric property ID (e.g. 312345678). It is NOT the Google Ads customer ID. You can find it in GA4 under Admin → Property Settings, or refresh GA4 properties at https://digitalrubix.co/connections." }],
+                isError: true,
+              };
+            }
+          }
+
+          if (ownedGA4.size > 0 && !ownedGA4.has(resolvedAccountId)) {
+            const list = Array.from(ownedGA4.entries()).slice(0, 10).map(([id, name]) => `  - ${id} (${name})`).join("\n");
             return {
-              content: [{ type: "text" as const, text: "For GA4, account_id is required and must be the GA4 numeric property ID (e.g. 312345678). It is NOT the Google Ads customer ID. You can find it in GA4 under Admin → Property Settings." }],
+              content: [{ type: "text" as const, text: `GA4 property ${resolvedAccountId} is not in your connected GA4 properties. Available:\n${list}` }],
               isError: true,
             };
           }
+
           if (!/^\d{6,}$/.test(resolvedAccountId)) {
             return {
               content: [{ type: "text" as const, text: `'${resolvedAccountId}' does not look like a GA4 property ID. GA4 property IDs are numeric (e.g. 312345678). Ask the user for their GA4 property ID — it's NOT their Google Ads customer ID.` }],
               isError: true,
             };
           }
-          resolvedName = `GA4 Property ${resolvedAccountId}`;
+          resolvedName = ownedGA4.get(resolvedAccountId) ?? `GA4 Property ${resolvedAccountId}`;
         }
 
-        const params = new URLSearchParams();
-        const reportIdEnv = `LOOKER_${platform.toUpperCase()}_${tpl.toUpperCase()}_REPORT_ID`;
-        const reportId = process.env[reportIdEnv] ?? "";
-        if (reportId) params.set("c.reportId", reportId);
-
-        params.set("r.reportName", `Digital Rubix — ${resolvedName}`);
-
-        if (platform === "google_ads") {
-          params.set("ds.ds_google_ads.connector", "googleAds");
-          params.set("ds.ds_google_ads.customerId", resolvedAccountId);
-        } else {
-          params.set("ds.ds_ga4.connector", "googleAnalytics");
-          params.set("ds.ds_ga4.propertyId", resolvedAccountId);
-        }
-        const accountName = resolvedName;
-
-        const url = `https://lookerstudio.google.com/reporting/create?${params.toString()}`;
+        const { buildLookerUrl } = await import("../../routes/looker.js");
+        const built = await buildLookerUrl({ platform: platform as "google_ads" | "ga4", template: tpl, accountId: resolvedAccountId, accountName: resolvedName });
 
         return {
           content: [{
             type: "text" as const,
             text: JSON.stringify({
-              url,
+              url: built.url,
               platform,
               template: tpl,
+              template_name: built.templateName,
               account_id: resolvedAccountId,
-              account_name: accountName,
-              template_configured: !!reportId,
-              instructions: reportId
+              account_name: resolvedName,
+              template_configured: built.templateUsed,
+              instructions: built.templateUsed
                 ? `Opens the Digital Rubix '${tpl}' template with the account pre-wired. The user just clicks the link.`
                 : `Opens a blank Looker Studio report with the account pre-connected as a data source. The user can drag in any chart and it'll work immediately.`,
             }, null, 2),

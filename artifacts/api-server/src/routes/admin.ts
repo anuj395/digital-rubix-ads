@@ -664,4 +664,35 @@ router.get("/token-expiry", ...adminOnly, async (_req, res) => {
   });
 });
 
+router.get("/looker-templates", ...adminOnly, async (_req, res) => {
+  const { getTemplateRegistry } = await import("./looker.js");
+  const registry = await getTemplateRegistry();
+  res.json({ templates: registry });
+});
+
+router.patch("/looker-templates", ...adminOnly, async (req, res) => {
+  const { setTemplateOverrides, getTemplateRegistry } = await import("./looker.js");
+  const raw = req.body?.updates;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    res.status(400).json({ error: "Body must be { updates: { 'platform:template': 'reportId', ... } }" });
+    return;
+  }
+  const validKeys = new Set((await getTemplateRegistry()).map((t) => t.id));
+  const cleaned: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof k !== "string" || !validKeys.has(k)) {
+      res.status(400).json({ error: `Unknown template key '${k}'. Valid keys: ${Array.from(validKeys).join(", ")}` });
+      return;
+    }
+    if (v !== null && v !== undefined && typeof v !== "string") {
+      res.status(400).json({ error: `Value for '${k}' must be a string (got ${typeof v}).` });
+      return;
+    }
+    cleaned[k] = typeof v === "string" ? v : "";
+  }
+  await setTemplateOverrides(cleaned);
+  const registry = await getTemplateRegistry();
+  res.json({ templates: registry, ok: true });
+});
+
 export default router;

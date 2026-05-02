@@ -9,10 +9,50 @@ const router = Router();
 
 const SCOPES = [
   "https://www.googleapis.com/auth/adwords",
+  "https://www.googleapis.com/auth/analytics.readonly",
   "openid",
   "email",
   "profile",
 ].join(" ");
+
+interface GA4Property {
+  propertyId: string;
+  displayName: string;
+  accountName: string;
+  parent: string;
+}
+
+async function fetchGA4Properties(accessToken: string): Promise<GA4Property[]> {
+  try {
+    const res = await fetch("https://analyticsadmin.googleapis.com/v1beta/accountSummaries?pageSize=200", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) {
+      const errBody = await res.text();
+      logger.warn({ status: res.status, body: errBody.slice(0, 200) }, "GA4 accountSummaries failed");
+      return [];
+    }
+    const data = (await res.json()) as { accountSummaries?: Array<{ account: string; displayName?: string; propertySummaries?: Array<{ property: string; displayName?: string }> }> };
+    const out: GA4Property[] = [];
+    for (const acct of data.accountSummaries ?? []) {
+      const accountName = acct.displayName ?? acct.account;
+      for (const prop of acct.propertySummaries ?? []) {
+        const propertyId = (prop.property ?? "").replace(/^properties\//, "");
+        if (!propertyId) continue;
+        out.push({
+          propertyId,
+          displayName: prop.displayName ?? `Property ${propertyId}`,
+          accountName,
+          parent: acct.account,
+        });
+      }
+    }
+    return out;
+  } catch (e) {
+    logger.warn({ err: e }, "fetchGA4Properties threw");
+    return [];
+  }
+}
 
 function getCreds() {
   const base = (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
@@ -193,12 +233,17 @@ router.get("/callback", async (req, res) => {
       }
     }
 
+    const ga4Properties = await fetchGA4Properties(tokens.access_token);
+
     const metadata: Record<string, any> = {
       email: profile.email,
       picture: profile.picture,
     };
     if (customerAccounts.length > 0) {
       metadata.customerAccounts = customerAccounts;
+    }
+    if (ga4Properties.length > 0) {
+      metadata.ga4Properties = ga4Properties;
     }
 
     await db.insert(connectedAccounts).values({
@@ -283,6 +328,37 @@ router.post("/customer-accounts/select", requireSession, async (req, res) => {
     .where(and(eq(connectedAccounts.userId, userId), eq(connectedAccounts.platform, "google_ads")));
 
   res.json({ success: true, customerId });
+});
+
+router.get("/ga4-properties", requireSession, async (req, res) => {
+  const userId = req.session?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const [account] = await db.select().from(connectedAccounts)
+    .where(and(eq(connectedAccounts.userId, userId), eq(connectedAccounts.platform, "google_ads")))
+    .limit(1);
+  if (!account) { res.status(404).json({ error: "Connect Google first" }); return; }
+
+  const cached = ((account.metadata as { ga4Properties?: GA4Property[] } | null)?.ga4Properties) ?? [];
+  if (req.query.refresh !== "true") {
+    res.json({ properties: cached, source: "cached" });
+    return;
+  }
+
+  try {
+    const accessToken = await getValidToken(account);
+    if (!accessToken) { res.status(401).json({ error: "Could not refresh access token" }); return; }
+    const properties = await fetchGA4Properties(accessToken);
+    const meta = ((account.metadata as Record<string, unknown>) ?? {});
+    meta.ga4Properties = properties;
+    await db.update(connectedAccounts)
+      .set({ metadata: meta, updatedAt: new Date() })
+      .where(and(eq(connectedAccounts.userId, userId), eq(connectedAccounts.platform, "google_ads")));
+    res.json({ properties, source: "fresh" });
+  } catch (e: any) {
+    logger.error({ err: e }, "Failed to refresh GA4 properties");
+    res.status(500).json({ error: e.message ?? "Failed to fetch GA4 properties" });
+  }
 });
 
 router.delete("/disconnect", requireSession, async (req, res) => {

@@ -429,6 +429,108 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
   );
 }
 
+function GA4PropertiesPicker({ account }: { account: any }) {
+  const { toast } = useToast();
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+
+  const cached: Array<{ propertyId: string; displayName: string; accountName?: string }> =
+    account?.metadata?.ga4Properties ?? [];
+
+  const { data, isFetching, refetch } = useQuery({
+    queryKey: ["ga4-properties"],
+    queryFn: async () => {
+      const res = await fetch("/api/oauth/google/ga4-properties?refresh=true", { credentials: "include" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Failed to fetch GA4 properties");
+      return json as { properties: typeof cached };
+    },
+    enabled: false,
+    retry: false,
+  });
+
+  const properties = data?.properties ?? cached;
+  const filtered = search
+    ? properties.filter((p) =>
+        p.displayName.toLowerCase().includes(search.toLowerCase()) ||
+        p.propertyId.includes(search) ||
+        (p.accountName ?? "").toLowerCase().includes(search.toLowerCase())
+      )
+    : properties;
+
+  const handleRefresh = async () => {
+    setOpen(true);
+    try { await refetch(); }
+    catch (e: any) { toast({ title: "Could not refresh GA4 properties", description: e.message, variant: "destructive" }); }
+  };
+
+  return (
+    <div className="border-t pt-3 mt-1 space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium text-foreground flex items-center gap-1.5">
+          <BarChart3 className="w-3.5 h-3.5" />
+          GA4 Properties
+          {properties.length > 0 && (
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-normal">
+              {properties.length}
+            </Badge>
+          )}
+        </p>
+        <Button size="sm" variant="ghost" className="h-6 px-2 text-xs gap-1" onClick={handleRefresh} disabled={isFetching}>
+          <RefreshCw className={cn("w-3 h-3", isFetching && "animate-spin")} />
+          {isFetching ? "Loading…" : "Refresh"}
+        </Button>
+      </div>
+
+      {properties.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          No GA4 properties found. Click Refresh, or grant Google Analytics access to your Google account and reconnect.
+        </p>
+      ) : (
+        <div>
+          <button
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground w-full mb-2"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            <span>{open ? "Hide" : "Show"} GA4 properties</span>
+          </button>
+          {open && (
+            <div className="space-y-2">
+              {properties.length > 5 && (
+                <div className="relative">
+                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground pointer-events-none" />
+                  <Input
+                    className="h-7 pl-6 pr-6 text-xs"
+                    placeholder="Search properties…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+              )}
+              <div className="space-y-1 max-h-72 overflow-y-auto pr-0.5">
+                {filtered.length === 0 ? (
+                  <p className="px-2 py-1 text-[10px] text-muted-foreground">No matching properties</p>
+                ) : filtered.map((p) => (
+                  <div key={p.propertyId} className="flex items-center gap-1 px-2 py-1.5 rounded bg-gray-50 hover:bg-gray-100">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-medium truncate">{p.displayName}</div>
+                      <div className="text-[10px] text-muted-foreground font-mono">
+                        {p.propertyId}{p.accountName ? <span className="ml-1.5 font-sans">· {p.accountName}</span> : null}
+                      </div>
+                    </div>
+                    <LookerStudioButton platform="ga4" accountId={p.propertyId} accountName={p.displayName} size="xs" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LookerStudioButton({ platform, accountId, accountName, label = "Open in Looker Studio", size = "sm" }: {
   platform: "google_ads" | "ga4";
   accountId: string;
@@ -590,6 +692,11 @@ function PlatformCard({ platform, isConnected, account, onConnect, onDisconnect,
         {/* Google account picker */}
         {isConnected && platform.id === "google_ads" && account && (
           <GoogleAdsAccountPicker account={account} />
+        )}
+
+        {/* GA4 properties (auto-detected via Google OAuth) */}
+        {isConnected && platform.id === "google_ads" && account && (
+          <GA4PropertiesPicker account={account} />
         )}
 
         <div className="pt-1 flex items-center gap-2 flex-wrap">
