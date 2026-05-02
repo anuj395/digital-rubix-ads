@@ -547,6 +547,124 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
   );
 
   server.tool(
+    "generate_looker_studio_link",
+    "Generate a one-click Looker Studio dashboard link for a connected Google Ads or GA4 account. Returns a URL that opens Looker Studio with the data source pre-connected to the user's account, optionally using a Digital Rubix branded template. Use when the user asks for a 'Looker dashboard', 'Data Studio report', 'visualize my data', 'export to Looker', or 'open my Google Ads in Looker Studio'.",
+    {
+      platform: z.enum(["google_ads", "ga4"]).describe("Which Google data source to template the report on"),
+      account_id: z.string().optional().describe("Google Ads customer ID (10 digits, dashes optional) or GA4 property ID. If omitted, uses the user's primary connected Google Ads account."),
+      template: z.enum(["performance", "overview", "keywords", "acquisition", "ecommerce"]).optional().describe("Which Digital Rubix template to use. Defaults to 'performance'. Available for google_ads: performance, overview, keywords. Available for ga4: performance, acquisition, ecommerce."),
+    },
+    async ({ platform, account_id, template }) => {
+      try {
+        const [conn] = await db
+          .select()
+          .from(connectedAccounts)
+          .where(and(eq(connectedAccounts.userId, auth.userId), eq(connectedAccounts.platform, "google_ads")))
+          .limit(1);
+
+        if (!conn) {
+          return {
+            content: [{ type: "text" as const, text: platform === "ga4"
+              ? "No Google connection found. Connect Google Ads at https://digitalrubix.co/connections first — GA4 uses the same Google account for Looker Studio auth."
+              : "No Google Ads connection found. Connect at https://digitalrubix.co/connections first." }],
+            isError: true,
+          };
+        }
+
+        const tpl = template ?? "performance";
+        const validTemplates: Record<string, string[]> = {
+          google_ads: ["performance", "overview", "keywords"],
+          ga4: ["performance", "acquisition", "ecommerce"],
+        };
+        if (!validTemplates[platform].includes(tpl)) {
+          return {
+            content: [{ type: "text" as const, text: `Template '${tpl}' is not available for ${platform}. Valid: ${validTemplates[platform].join(", ")}.` }],
+            isError: true,
+          };
+        }
+
+        const { flattenCustomerAccounts } = await import("../../routes/looker.js");
+        const ownedAccounts = flattenCustomerAccounts(
+          (conn.metadata as { customerAccounts?: Array<{ id: string; name?: string; isManager?: boolean; children?: unknown[] }> } | null)?.customerAccounts as never
+        );
+        const primaryGoogleId = (conn as { googleCustomerId?: string | null }).googleCustomerId?.replace(/-/g, "") ?? "";
+
+        let resolvedAccountId = account_id?.trim().replace(/-/g, "") || "";
+        let resolvedName: string;
+
+        if (platform === "google_ads") {
+          if (!resolvedAccountId) resolvedAccountId = primaryGoogleId;
+          if (!resolvedAccountId) {
+            return {
+              content: [{ type: "text" as const, text: "No account_id was provided and no primary Google Ads account is selected. Set a primary account at https://digitalrubix.co/connections or pass account_id explicitly." }],
+              isError: true,
+            };
+          }
+          if (!ownedAccounts.has(resolvedAccountId) && resolvedAccountId !== primaryGoogleId) {
+            return {
+              content: [{ type: "text" as const, text: `Account ${resolvedAccountId} is not in your connected Google Ads account list. Use get_connections_status or check https://digitalrubix.co/connections to see which accounts are available.` }],
+              isError: true,
+            };
+          }
+          resolvedName = ownedAccounts.get(resolvedAccountId) ?? conn.accountName ?? `Account ${resolvedAccountId}`;
+        } else {
+          if (!resolvedAccountId) {
+            return {
+              content: [{ type: "text" as const, text: "For GA4, account_id is required and must be the GA4 numeric property ID (e.g. 312345678). It is NOT the Google Ads customer ID. You can find it in GA4 under Admin → Property Settings." }],
+              isError: true,
+            };
+          }
+          if (!/^\d{6,}$/.test(resolvedAccountId)) {
+            return {
+              content: [{ type: "text" as const, text: `'${resolvedAccountId}' does not look like a GA4 property ID. GA4 property IDs are numeric (e.g. 312345678). Ask the user for their GA4 property ID — it's NOT their Google Ads customer ID.` }],
+              isError: true,
+            };
+          }
+          resolvedName = `GA4 Property ${resolvedAccountId}`;
+        }
+
+        const params = new URLSearchParams();
+        const reportIdEnv = `LOOKER_${platform.toUpperCase()}_${tpl.toUpperCase()}_REPORT_ID`;
+        const reportId = process.env[reportIdEnv] ?? "";
+        if (reportId) params.set("c.reportId", reportId);
+
+        params.set("r.reportName", `Digital Rubix — ${resolvedName}`);
+
+        if (platform === "google_ads") {
+          params.set("ds.ds_google_ads.connector", "googleAds");
+          params.set("ds.ds_google_ads.customerId", resolvedAccountId);
+        } else {
+          params.set("ds.ds_ga4.connector", "googleAnalytics");
+          params.set("ds.ds_ga4.propertyId", resolvedAccountId);
+        }
+        const accountName = resolvedName;
+
+        const url = `https://lookerstudio.google.com/reporting/create?${params.toString()}`;
+
+        return {
+          content: [{
+            type: "text" as const,
+            text: JSON.stringify({
+              url,
+              platform,
+              template: tpl,
+              account_id: resolvedAccountId,
+              account_name: accountName,
+              template_configured: !!reportId,
+              instructions: reportId
+                ? `Opens the Digital Rubix '${tpl}' template with the account pre-wired. The user just clicks the link.`
+                : `Opens a blank Looker Studio report with the account pre-connected as a data source. The user can drag in any chart and it'll work immediately.`,
+            }, null, 2),
+          }],
+        };
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        return { content: [{ type: "text" as const, text: `Error generating Looker Studio link: ${msg}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
     "delete_skill",
     "Delete a custom skill by its ID. Use when the user says 'forget that rule', 'remove that skill', or 'delete skill #X'.",
     {

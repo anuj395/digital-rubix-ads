@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Plus, CheckCircle2, Link2, RefreshCw, Star, ChevronDown, ChevronUp,
-  Building2, Search, X, Sparkles, Wrench, MessageSquare,
+  Building2, Search, X, Sparkles, Wrench, MessageSquare, BarChart3, ExternalLink,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon } from "@/components/platform-icons";
@@ -244,12 +244,19 @@ function MccGroup({ mcc, primaryId, onSelect, isPending, searchQuery }: {
           ) : (
             filteredChildren.map((child: any) => (
               <div key={child.id} className="px-1 py-0.5">
-                <ClientAccountRow
-                  acct={child}
-                  isPrimary={child.id === primaryId}
-                  onSelect={() => !child.isManager && onSelect(child.id)}
-                  isPending={isPending}
-                />
+                <div className="flex items-center gap-1">
+                  <div className="flex-1 min-w-0">
+                    <ClientAccountRow
+                      acct={child}
+                      isPrimary={child.id === primaryId}
+                      onSelect={() => !child.isManager && onSelect(child.id)}
+                      isPending={isPending}
+                    />
+                  </div>
+                  {!child.isManager && (
+                    <LookerStudioButton platform="google_ads" accountId={child.id} accountName={child.name} size="xs" />
+                  )}
+                </div>
               </div>
             ))
           )}
@@ -393,13 +400,17 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
                       <p className="text-[10px] text-muted-foreground px-1 pt-1">Standalone accounts</p>
                     )}
                     {filteredStandalone.map((acct: any) => (
-                      <ClientAccountRow
-                        key={acct.id}
-                        acct={acct}
-                        isPrimary={acct.id === primaryId}
-                        onSelect={() => selectMutation.mutate(acct.id)}
-                        isPending={selectMutation.isPending}
-                      />
+                      <div key={acct.id} className="flex items-center gap-1">
+                        <div className="flex-1 min-w-0">
+                          <ClientAccountRow
+                            acct={acct}
+                            isPrimary={acct.id === primaryId}
+                            onSelect={() => selectMutation.mutate(acct.id)}
+                            isPending={selectMutation.isPending}
+                          />
+                        </div>
+                        <LookerStudioButton platform="google_ads" accountId={acct.id} accountName={acct.name} size="xs" />
+                      </div>
                     ))}
                   </div>
                 )}
@@ -415,6 +426,67 @@ function GoogleAdsAccountPicker({ account }: { account: any }) {
         </div>
       )}
     </div>
+  );
+}
+
+function LookerStudioButton({ platform, accountId, accountName, label = "Open in Looker Studio", size = "sm" }: {
+  platform: "google_ads" | "ga4";
+  accountId: string;
+  accountName?: string;
+  label?: string;
+  size?: "sm" | "xs";
+}) {
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(false);
+
+  const handleClick = async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ platform, account_id: accountId, template: "performance" });
+      const res = await fetch(`/api/looker/link?${params.toString()}`, { credentials: "include" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Failed to build Looker link");
+      window.open(json.url, "_blank", "noopener,noreferrer");
+      toast({
+        title: "Opening Looker Studio",
+        description: json.template?.configured
+          ? `${json.template.name}${accountName ? ` · ${accountName}` : ""}`
+          : `Blank report — ${accountName ?? "your account"} pre-connected`,
+      });
+    } catch (e: any) {
+      toast({ title: "Couldn't open Looker Studio", description: e.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (size === "xs") {
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-5 px-2 text-[10px] text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 gap-1"
+        disabled={loading}
+        onClick={(e) => { e.stopPropagation(); handleClick(); }}
+      >
+        <BarChart3 className="w-3 h-3" />
+        {loading ? "..." : "Looker"}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="text-xs gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+      disabled={loading}
+      onClick={handleClick}
+    >
+      <BarChart3 className="w-3.5 h-3.5" />
+      {loading ? "Building link…" : label}
+      <ExternalLink className="w-3 h-3 opacity-60" />
+    </Button>
   );
 }
 
@@ -520,17 +592,27 @@ function PlatformCard({ platform, isConnected, account, onConnect, onDisconnect,
           <GoogleAdsAccountPicker account={account} />
         )}
 
-        <div className="pt-1">
+        <div className="pt-1 flex items-center gap-2 flex-wrap">
           {isConnected ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-destructive border-destructive/30 hover:bg-destructive/10 text-xs"
-              onClick={onDisconnect}
-              disabled={isDisconnecting}
-            >
-              Disconnect
-            </Button>
+            <>
+              {platform.id === "google_ads" && (account?.googleCustomerId || account?.metadata?.customerAccounts?.[0]?.id) && (
+                <LookerStudioButton
+                  platform="google_ads"
+                  accountId={account.googleCustomerId ?? account.metadata.customerAccounts[0].id}
+                  accountName={account.accountName}
+                  label="Open Google Ads in Looker"
+                />
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-destructive border-destructive/30 hover:bg-destructive/10 text-xs ml-auto"
+                onClick={onDisconnect}
+                disabled={isDisconnecting}
+              >
+                Disconnect
+              </Button>
+            </>
           ) : (
             <Button
               size="sm"
@@ -622,11 +704,21 @@ export default function ConnectionsPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      <div className="rounded-lg border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 p-4 flex items-start gap-3">
+        <BarChart3 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-emerald-900">Looker Studio dashboards — one-click, per account</p>
+          <p className="text-xs text-emerald-800 mt-0.5">
+            Once Google Ads is connected, you'll get an <strong>"Open in Looker Studio"</strong> button on every customer account. Click it and a Looker dashboard opens with that account already wired in. GA4 dashboards are also available — just ask your AI assistant <em>"open GA4 property 312345678 in Looker"</em>.
+          </p>
+        </div>
+      </div>
+
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Connections</h1>
           <p className="text-muted-foreground mt-1">
-            Connect your ad platforms to manage them with AI — 234 tools across 4 platforms.
+            Connect your ad platforms to manage them with AI — 235 tools across 4 platforms, plus one-click Looker Studio dashboards.
           </p>
         </div>
         <div className="flex items-center gap-2">

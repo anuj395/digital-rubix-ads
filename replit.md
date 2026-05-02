@@ -52,7 +52,7 @@ Tables: `users`, `connected_accounts`, `api_keys`, `tool_calls`, `subscriptions`
 - Endpoint: `/mcp/message?sessionId=<id>` (POST) — receives MCP messages
 - MCP server name: `digital-rubix-mcp`, version 2.0.0
 - Creates a new `McpServer` per SSE session; auth context passed via closure
-- **228 tools** across 5 modules (exceeds adspirer's 175+):
+- **235 tools** across 5 modules (exceeds adspirer's 175+):
 
 ### Google Ads (81 tools)
 Account (3: list_accounts, switch_account, get_account_info), Campaigns (9 incl. smart_display, shopping), Ad Groups (5 incl. pause/enable), Keywords (7), Ads (6 incl. pause/enable/update_rsa), Extensions (4), PMax (6 incl. list/create asset_groups), Targeting (8 incl. geo_exclusions, ad_schedule, customer_match), Conversions (2: list/create), Labels (3: list/create/apply), Analysis (8 incl. auction_insights, landing_page, audience_performance, shopping_performance), Optimization (2: get/apply recommendations)
@@ -66,8 +66,14 @@ Campaigns (10 incl. archive, duplicate, update_budget, set_bidding), Campaign Gr
 ### TikTok Ads (38 tools)
 Campaigns (7 incl. get_campaign, list_ad_accounts), Ad Groups (4 incl. pause/enable), Ads (6 incl. list/pause/enable/update), Audiences (3: list/create + insights), Pixels (1), Account (2: info + balance), Analytics (8 incl. creative_performance)
 
-### Utilities (14 tools)
-Core (6: echo_test, connections_status, usage_status, business_profile, generate_report), Benchmarks (2), Monitoring (3), Scheduling (3)
+### Utilities (18 tools)
+Core (6: echo_test, connections_status, usage_status, business_profile, generate_report), Benchmarks (2), Monitoring (3), Scheduling (3), plus `generate_looker_studio_link` (Looker dashboards for Google Ads / GA4).
+
+### Looker Studio Integration (Tier 1 — Linking API)
+- Backend route: `artifacts/api-server/src/routes/looker.ts` exposing `GET /api/looker/templates` and `GET /api/looker/link?platform=google_ads|ga4&account_id=&template=`.
+- Builds URLs at `https://lookerstudio.google.com/reporting/create?` with optional `c.reportId` (env vars `LOOKER_<PLATFORM>_<TEMPLATE>_REPORT_ID`), `r.reportName`, and `ds.<alias>.connector` + per-connector account ID parameters (`customerId` for Google Ads, `propertyId` for GA4). Both IDs are de-hyphenated before insertion.
+- Ownership validation: for `google_ads`, the supplied `account_id` must be in the user's stored MCC tree (`connectedAccounts.metadata.customerAccounts` — flattened recursively) or match `googleCustomerId` — otherwise 403. For `ga4`, the ID must be a numeric property ID (>=6 digits) — otherwise 400.
+- Frontend buttons: per-customer "Open in Looker Studio" button on the Google Ads platform card (dashboard + connections) and a small "Looker" link on every non-manager MCC child row. GA4 dashboards are accessible via the MCP tool only (since GA4 property IDs aren't currently fetched during Google OAuth — the AI must collect the property ID from the user).
 
 ## Error Handling (S10)
 

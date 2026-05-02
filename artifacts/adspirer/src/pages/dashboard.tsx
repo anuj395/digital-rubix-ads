@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import {
   Zap, Plus, Copy, Trash2, Check, AlertCircle, ExternalLink, ArrowRight,
-  ChevronRight, RefreshCw
+  ChevronRight, RefreshCw, BarChart3
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon } from "@/components/platform-icons";
@@ -233,6 +233,30 @@ export default function DashboardPage() {
                           <span key={t} className="text-xs bg-background/50 border rounded px-2 py-0.5 text-muted-foreground">{t}</span>
                         ))}
                       </div>
+                      {platform.id === "google_ads" && (account?.googleCustomerId || account?.metadata?.customerAccounts?.[0]?.id) && (
+                        <div className="flex items-center gap-2 pt-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px] gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                            onClick={async () => {
+                              const acctId = account.googleCustomerId ?? account.metadata.customerAccounts[0].id;
+                              try {
+                                const res = await fetch(`/api/looker/link?platform=google_ads&account_id=${acctId}&template=performance`, { credentials: "include" });
+                                const json = await res.json();
+                                if (!res.ok) throw new Error(json.error);
+                                window.open(json.url, "_blank", "noopener,noreferrer");
+                              } catch (e: any) {
+                                toast({ title: "Couldn't open Looker Studio", description: e.message, variant: "destructive" });
+                              }
+                            }}
+                          >
+                            <BarChart3 className="w-3 h-3" />
+                            Open in Looker Studio
+                            <ExternalLink className="w-2.5 h-2.5 opacity-60" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>
