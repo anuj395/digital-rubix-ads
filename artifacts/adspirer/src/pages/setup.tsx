@@ -348,11 +348,97 @@ const AI_CLIENTS = [
     icon: "🔷",
     transport: "SSE",
     steps: [
-      { title: "Install Gemini CLI", desc: 'Run `npm install -g @google-ai/gemini-cli` if you haven\'t already.' },
-      { title: "Add Digital Rubix as MCP server", desc: 'Run the command below to register Digital Rubix.' },
+      { title: "Install Gemini CLI", desc: 'Run `npm install -g @google/gemini-cli` if you haven\'t already.' },
+      { title: "Add Digital Rubix as MCP server", desc: 'Run the command below in your terminal to register Digital Rubix. Note: positional URL (no --url flag) and --transport sse are required.' },
+      { title: "Verify it was added", desc: 'Run `gemini mcp list` — you should see "digital-rubix" listed.' },
       { title: "Start chatting", desc: 'Run `gemini` and ask: "Show me my LinkedIn Ads analytics"' },
     ],
-    configSnippet: (url: string, key: string) => `gemini mcp add digital-rubix --url ${url} --header "Authorization: Bearer ${key}"`,
+    configSnippet: (url: string, key: string) => `gemini mcp add digital-rubix ${url} --transport sse --header "Authorization: Bearer ${key}"`,
+    note: "If `gemini mcp add` is not recognized, you may have an older version. Update with `npm update -g @google/gemini-cli` (requires Node.js 18+).",
+  },
+  {
+    id: "windsurf",
+    name: "Windsurf",
+    icon: "🌊",
+    transport: "SSE",
+    steps: [
+      { title: "Open Windsurf settings", desc: 'In Windsurf, click the hamburger menu → Settings → "Cascade" tab → scroll to "Model Context Protocol (MCP) Servers" → click "Add custom server".' },
+      { title: "Paste this JSON config", desc: 'Windsurf opens `~/.codeium/windsurf/mcp_config.json` — paste the snippet below into the `mcpServers` block.' },
+      { title: "Refresh Cascade", desc: 'Click the refresh icon next to "MCP Servers". Digital Rubix should show as connected with all 231 tools.' },
+      { title: "Use in Cascade chat", desc: 'Open Cascade (Cmd+L) and ask: "List my Google Ads campaigns from last 7 days"' },
+    ],
+    configSnippet: (url: string, key: string) => JSON.stringify({
+      mcpServers: {
+        "digital-rubix": {
+          serverUrl: url,
+          headers: { Authorization: `Bearer ${key}` }
+        }
+      }
+    }, null, 2),
+  },
+  {
+    id: "vscode",
+    name: "VS Code (Copilot)",
+    icon: "🔵",
+    transport: "SSE",
+    steps: [
+      { title: "Enable MCP in VS Code", desc: 'Update VS Code to v1.99 or later. Open Settings (Cmd+,) → search "chat.mcp.enabled" → enable it.' },
+      { title: "Open MCP config", desc: 'Press Cmd+Shift+P → type "MCP: Add Server" → choose "HTTP" → paste your URL when prompted.' },
+      { title: "Or paste JSON directly", desc: 'Open `.vscode/mcp.json` in your workspace (or the global one via Cmd+Shift+P → "MCP: Open User Configuration") and paste the snippet below.' },
+      { title: "Use in Copilot Chat", desc: 'Open Copilot Chat → switch to "Agent" mode → click the tools icon to confirm Digital Rubix is enabled. Ask: "What are my top Meta Ads campaigns?"' },
+    ],
+    configSnippet: (url: string, key: string) => JSON.stringify({
+      servers: {
+        "digital-rubix": {
+          type: "sse",
+          url,
+          headers: { Authorization: `Bearer ${key}` }
+        }
+      }
+    }, null, 2),
+  },
+  {
+    id: "cline",
+    name: "Cline (VS Code)",
+    icon: "🤖",
+    transport: "SSE",
+    steps: [
+      { title: "Install Cline extension", desc: 'In VS Code, install "Cline" from the Marketplace (formerly Claude Dev).' },
+      { title: "Open MCP servers", desc: 'Click the Cline icon in the sidebar → click the server icon (top-right) → "Configure MCP Servers".' },
+      { title: "Paste JSON config", desc: 'Cline opens `cline_mcp_settings.json` — paste the snippet below into the `mcpServers` block.' },
+      { title: "Use in Cline", desc: 'Save the file. Open Cline chat and ask: "Show me my TikTok Ads spend this month"' },
+    ],
+    configSnippet: (url: string, key: string) => JSON.stringify({
+      mcpServers: {
+        "digital-rubix": {
+          url,
+          transportType: "sse",
+          headers: { Authorization: `Bearer ${key}` }
+        }
+      }
+    }, null, 2),
+  },
+  {
+    id: "zed",
+    name: "Zed",
+    icon: "⚡",
+    transport: "SSE",
+    steps: [
+      { title: "Open Zed settings", desc: 'In Zed, press Cmd+, to open settings.json.' },
+      { title: "Add the context server", desc: 'Paste the snippet below into your settings.json under the `context_servers` key.' },
+      { title: "Restart Zed", desc: 'Quit and reopen Zed. Digital Rubix tools will be available in the assistant panel.' },
+      { title: "Use in assistant", desc: 'Open the assistant panel (Cmd+R) and ask: "Run a wasted spend analysis on my Google Ads"' },
+    ],
+    configSnippet: (url: string, key: string) => JSON.stringify({
+      context_servers: {
+        "digital-rubix": {
+          source: "custom",
+          command: "npx",
+          args: ["-y", "mcp-remote", url, "--header", `Authorization: Bearer ${key}`]
+        }
+      }
+    }, null, 2),
+    note: "Zed uses stdio transport — this config wraps the SSE URL with `mcp-remote` to make it stdio-compatible. No extra install needed (npx fetches it on demand).",
   },
 ];
 
