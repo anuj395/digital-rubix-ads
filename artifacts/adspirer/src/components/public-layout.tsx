@@ -60,7 +60,7 @@ export function PublicNav() {
 
   return (
     <>
-      <nav className="border-b px-6 py-3 flex items-center justify-between max-w-7xl mx-auto sticky top-0 bg-white/95 backdrop-blur z-40 w-full">
+      <nav className="border-b px-4 sm:px-6 py-3 flex items-center justify-between max-w-7xl mx-auto sticky top-0 bg-white/95 backdrop-blur z-40 w-full">
         <Link href={isLoggedIn ? "/dashboard" : "/"} className="flex items-center gap-2 flex-shrink-0">
           <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
             <Zap className="w-4 h-4 text-white" />
@@ -94,13 +94,18 @@ export function PublicNav() {
           )}
         </div>
 
-        <button className="md:hidden" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+        <button
+          className="md:hidden inline-flex items-center justify-center w-10 h-10 -mr-2 rounded-md hover:bg-gray-100 transition-colors"
+          aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+          aria-expanded={mobileMenuOpen}
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+        >
           {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </nav>
 
       {mobileMenuOpen && (
-        <div className="md:hidden border-b bg-white px-6 py-4 space-y-3 z-30 relative">
+        <div className="md:hidden border-b bg-white px-4 sm:px-6 py-4 space-y-3 z-30 relative max-h-[calc(100vh-4rem)] overflow-y-auto">
           <Link href="/pricing" className="block text-sm font-medium py-1" onClick={() => setMobileMenuOpen(false)}>Pricing</Link>
           <Link href="/docs" className="block text-sm font-medium py-1" onClick={() => setMobileMenuOpen(false)}>Documentation</Link>
           <div className="pl-3 space-y-1">
@@ -143,8 +148,8 @@ export function PublicNav() {
 export function PublicFooter() {
   return (
     <footer className="border-t bg-gray-900 text-gray-400">
-      <div className="max-w-7xl mx-auto px-6 py-16">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-6 sm:gap-8 mb-10 sm:mb-12">
           <div className="col-span-2 md:col-span-1">
             <div className="flex items-center gap-2 mb-4">
               <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">

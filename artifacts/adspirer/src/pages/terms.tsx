@@ -5,9 +5,9 @@ export default function TermsPage() {
     <div className="min-h-screen bg-white">
       <PublicNav />
 
-      <div className="max-w-3xl mx-auto px-6 py-16">
-        <h1 className="text-4xl font-bold text-gray-900 mb-2">Terms of Service</h1>
-        <p className="text-muted-foreground mb-10">Last updated: {new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}</p>
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
+        <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2 break-words">Terms of Service</h1>
+        <p className="text-sm text-muted-foreground mb-8 sm:mb-10">Last updated: {new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}</p>
 
         <div className="space-y-8 text-gray-700">
           <section>

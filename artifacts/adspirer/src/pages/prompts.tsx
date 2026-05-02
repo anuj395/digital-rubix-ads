@@ -366,16 +366,16 @@ export default function PromptsPage() {
   return (
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold">Prompt Library</h1>
-            <p className="text-muted-foreground text-sm mt-1">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold">Prompt Library</h1>
+            <p className="text-sm text-muted-foreground mt-1">
               Every tool has a ready-to-use prompt. Copy into Claude, Claude Code, ChatGPT, Cursor, Gemini CLI, Windsurf, VS Code, Cline, or Zed after connecting your accounts via MCP.
             </p>
           </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted rounded-lg px-3 py-2 flex-shrink-0">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted rounded-lg px-3 py-2 flex-shrink-0 self-start">
             <Sparkles className="w-3.5 h-3.5" />
-            {totalPrompts} prompts across {PLATFORMS.length} platforms
+            <span className="whitespace-nowrap">{totalPrompts} prompts across {PLATFORMS.length} platforms</span>
           </div>
         </div>
 
@@ -404,8 +404,8 @@ export default function PromptsPage() {
         </div>
 
         {/* Search + copy all */}
-        <div className="flex gap-3 items-center">
-          <div className="relative flex-1">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 sm:items-center">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <Input
               placeholder="Search prompts or tool names..."
@@ -416,7 +416,7 @@ export default function PromptsPage() {
           </div>
           <button
             onClick={handleCopyAll}
-            className="flex items-center gap-2 text-xs px-3 py-2 rounded-lg border bg-card hover:bg-muted transition-colors text-muted-foreground hover:text-foreground whitespace-nowrap"
+            className="flex items-center justify-center gap-2 text-xs px-3 py-2 rounded-lg border bg-card hover:bg-muted transition-colors text-muted-foreground hover:text-foreground whitespace-nowrap shrink-0"
           >
             {copiedAll ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
             Copy all {filtered.length}

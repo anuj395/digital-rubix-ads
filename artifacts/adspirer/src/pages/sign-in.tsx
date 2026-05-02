@@ -118,8 +118,8 @@ export default function SignInPage() {
           </div>
         )}
 
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-8">
-          <h1 className="text-2xl font-bold text-gray-900 mb-1">Sign in</h1>
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-8">
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-1">Sign in</h1>
           <p className="text-sm text-muted-foreground mb-6">Welcome back — choose how you'd like to sign in.</p>
 
           {error && (
@@ -179,7 +179,8 @@ export default function SignInPage() {
                 <button
                   type="button"
                   onClick={() => setShowPw(!showPw)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  aria-label={showPw ? "Hide password" : "Show password"}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
                 >
                   {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>

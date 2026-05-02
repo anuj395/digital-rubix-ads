@@ -233,17 +233,17 @@ export default function SkillsPage() {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Brain className="w-6 h-6 text-primary" />
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
+            <Brain className="w-5 h-5 sm:w-6 sm:h-6 text-primary" />
             Agent Skills
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-sm text-muted-foreground mt-1">
             Define custom rules your AI agent follows automatically — brand standards, budget defaults, naming conventions, and more.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} className="shrink-0">
+        <Button onClick={() => setCreateOpen(true)} className="shrink-0 self-start">
           <Plus className="w-4 h-4 mr-2" />
           New Skill
         </Button>

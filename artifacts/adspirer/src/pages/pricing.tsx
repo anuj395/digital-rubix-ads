@@ -146,19 +146,19 @@ export default function PricingPage() {
     <div className="min-h-screen bg-white">
       <PublicNav />
 
-      <div className="max-w-6xl mx-auto px-6 py-20">
-        <div className="text-center mb-16">
-          <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-4 py-1.5 text-sm text-blue-600 mb-6">
-            <Zap className="w-3.5 h-3.5" />
-            Pricing is based on tool calls, not ad spend
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-20">
+        <div className="text-center mb-12 sm:mb-16">
+          <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm text-blue-600 mb-6 max-w-full">
+            <Zap className="w-3.5 h-3.5 flex-shrink-0" />
+            <span>Pricing is based on tool calls, not ad spend</span>
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold mb-4 text-gray-900">Simple, transparent pricing</h1>
-          <p className="text-muted-foreground max-w-xl mx-auto text-lg">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-4 text-gray-900 break-words">Simple, transparent pricing</h1>
+          <p className="text-muted-foreground max-w-xl mx-auto text-base sm:text-lg">
             Every time your AI asks Digital Rubix for data or makes a change, that's one tool call. Pay only for what you use.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-12 sm:mb-16">
           {PLANS.map((plan) => {
             const isCurrent = user?.plan === plan.key;
             const isLoading = loading === plan.key;
@@ -223,7 +223,7 @@ export default function PricingPage() {
           })}
         </div>
 
-        <div className="bg-gray-50 border border-gray-200 rounded-2xl p-8 mb-16">
+        <div className="bg-gray-50 border border-gray-200 rounded-2xl p-5 sm:p-8 mb-12 sm:mb-16">
           <h3 className="font-semibold text-lg mb-4 text-gray-900">What counts as a tool call?</h3>
           <div className="grid md:grid-cols-2 gap-4 text-sm text-muted-foreground">
             <div>
@@ -258,7 +258,7 @@ export default function PricingPage() {
               <AccordionItem
                 key={i}
                 value={`faq-${i}`}
-                className="border border-gray-200 rounded-xl px-6 bg-white shadow-sm"
+                className="border border-gray-200 rounded-xl px-4 sm:px-6 bg-white shadow-sm"
               >
                 <AccordionTrigger className="text-left text-gray-900 font-medium hover:no-underline py-5">
                   {item.q}
@@ -271,8 +271,8 @@ export default function PricingPage() {
           </Accordion>
         </div>
 
-        <div className="text-center bg-blue-600 rounded-2xl p-12">
-          <h2 className="text-2xl font-bold text-white mb-3">Still not sure which plan fits?</h2>
+        <div className="text-center bg-blue-600 rounded-2xl p-6 sm:p-12">
+          <h2 className="text-xl sm:text-2xl font-bold text-white mb-3">Still not sure which plan fits?</h2>
           <p className="text-blue-100 mb-6">Start with the Free plan — no credit card needed. Upgrade anytime as you grow.</p>
           <Link href={user ? "/dashboard" : "/sign-up"}>
             <Button className="bg-white text-blue-600 hover:bg-blue-50 px-8">

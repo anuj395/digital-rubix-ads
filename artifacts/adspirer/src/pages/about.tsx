@@ -8,20 +8,20 @@ export default function AboutPage() {
     <div className="min-h-screen bg-white">
       <PublicNav />
 
-      <div className="max-w-4xl mx-auto px-6 py-20">
-        <div className="text-center mb-16">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-20">
+        <div className="text-center mb-12 sm:mb-16">
           <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-4 py-1.5 text-sm text-blue-600 mb-6">
             <Users className="w-3.5 h-3.5" />
             About Digital Rubix
           </div>
-          <h1 className="text-5xl font-bold text-gray-900 mb-6">The future of ad management is conversational.</h1>
-          <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-gray-900 mb-6 break-words">The future of ad management is conversational.</h1>
+          <p className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto">
             We built Digital Rubix because managing advertising campaigns shouldn't require switching between four different dashboards and an army of analysts.
           </p>
         </div>
 
         <div className="mb-16">
-          <div className="bg-gray-50 border border-gray-200 rounded-2xl p-8 mb-10">
+          <div className="bg-gray-50 border border-gray-200 rounded-2xl p-5 sm:p-8 mb-10">
             <h2 className="text-2xl font-bold text-gray-900 mt-0 mb-4">Our mission</h2>
             <p className="text-gray-700 text-lg leading-relaxed">
               To make sophisticated ad campaign management accessible to every business — not just those with big teams and bigger budgets. By connecting your advertising platforms to AI agents, we turn complex, multi-platform management into simple conversations.
@@ -58,7 +58,7 @@ export default function AboutPage() {
           </div>
         </div>
 
-        <div className="bg-blue-600 rounded-2xl p-10 text-center">
+        <div className="bg-blue-600 rounded-2xl p-6 sm:p-10 text-center">
           <h2 className="text-2xl font-bold text-white mb-4">Ready to try it?</h2>
           <p className="text-blue-100 mb-6">Start with 15 free tool calls per month. No credit card required.</p>
           <Link href="/sign-up">

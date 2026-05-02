@@ -810,7 +810,7 @@ export default function ConnectionsPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-4xl mx-auto space-y-6 min-w-0">
       <div className="rounded-lg border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 p-4 flex items-start gap-3">
         <BarChart3 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0">
@@ -821,20 +821,20 @@ export default function ConnectionsPage() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Connections</h1>
-          <p className="text-muted-foreground mt-1">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold">Connections</h1>
+          <p className="text-sm text-muted-foreground mt-1">
             Connect your ad platforms to manage them with AI — 235 tools across 4 platforms, plus one-click Looker Studio dashboards.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
           <div className="flex gap-1">
             {PLATFORMS.map((p) => (
               <p.Icon key={p.id} className={cn("w-6 h-6", connectedPlatformIds.has(p.id) ? "" : "opacity-20 grayscale")} />
             ))}
           </div>
-          <Badge variant="outline" className="font-medium">{connectedCount}/4 connected</Badge>
+          <Badge variant="outline" className="font-medium whitespace-nowrap">{connectedCount}/4 connected</Badge>
         </div>
       </div>
 

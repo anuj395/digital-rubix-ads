@@ -44,20 +44,20 @@ export default function LandingPage() {
       <PublicNav />
 
       {/* Hero */}
-      <section className="max-w-7xl mx-auto px-6 pt-24 pb-20 text-center">
-        <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-4 py-1.5 text-sm text-blue-600 mb-8">
-          <Zap className="w-3.5 h-3.5" />
-          MCP Server for Advertising — works with Claude, ChatGPT & more
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 sm:pt-24 pb-16 sm:pb-20 text-center">
+        <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm text-blue-600 mb-8 max-w-full">
+          <Zap className="w-3.5 h-3.5 flex-shrink-0" />
+          <span className="truncate">MCP Server for Advertising — works with Claude, ChatGPT &amp; more</span>
         </div>
 
-        <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 text-gray-900">
+        <h1 className="text-4xl sm:text-5xl md:text-7xl font-extrabold tracking-tight mb-6 text-gray-900 break-words">
           Manage ads with<br />
           <span className="bg-gradient-to-r from-blue-600 to-cyan-500 bg-clip-text text-transparent">
             AI agents.
           </span>
         </h1>
 
-        <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-10">
+        <p className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-10">
           Connect your Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads to Claude, ChatGPT, or any AI assistant. Create campaigns, pause spend, and pull reports — all through natural language.
         </p>
 
@@ -100,8 +100,8 @@ export default function LandingPage() {
       </section>
 
       {/* How it works */}
-      <section id="how-it-works" className="max-w-7xl mx-auto px-6 py-24">
-        <h2 className="text-3xl font-bold text-center mb-4 text-gray-900">How it works</h2>
+      <section id="how-it-works" className="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+        <h2 className="text-2xl sm:text-3xl font-bold text-center mb-4 text-gray-900">How it works</h2>
         <p className="text-muted-foreground text-center mb-16 max-w-xl mx-auto">Set up in 3 steps. No code required.</p>
         <div className="grid md:grid-cols-3 gap-8">
           {[
@@ -121,8 +121,8 @@ export default function LandingPage() {
       </section>
 
       {/* Example prompts */}
-      <section className="max-w-7xl mx-auto px-6 pb-24">
-        <div className="bg-gray-50 border border-gray-200 rounded-2xl p-8">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24">
+        <div className="bg-gray-50 border border-gray-200 rounded-2xl p-5 sm:p-8">
           <h3 className="text-lg font-semibold mb-6 text-gray-800">Things you can say to your AI:</h3>
           <div className="space-y-3">
             {EXAMPLE_PROMPTS.map((prompt, i) => (
@@ -136,8 +136,8 @@ export default function LandingPage() {
       </section>
 
       {/* Features */}
-      <section id="features" className="max-w-7xl mx-auto px-6 pb-24">
-        <h2 className="text-3xl font-bold text-center mb-4 text-gray-900">Everything you need</h2>
+      <section id="features" className="max-w-7xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24">
+        <h2 className="text-2xl sm:text-3xl font-bold text-center mb-4 text-gray-900">Everything you need</h2>
         <p className="text-muted-foreground text-center mb-16">No dashboards. No learning curves. Just results.</p>
         <div className="grid md:grid-cols-2 gap-6">
           {FEATURES.map((f) => (
@@ -153,9 +153,9 @@ export default function LandingPage() {
       </section>
 
       {/* CTA */}
-      <section className="max-w-7xl mx-auto px-6 pb-24 text-center">
-        <div className="bg-gradient-to-br from-blue-600 to-blue-700 rounded-3xl p-16">
-          <h2 className="text-4xl font-bold mb-4 text-white">Ready to automate your ads?</h2>
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24 text-center">
+        <div className="bg-gradient-to-br from-blue-600 to-blue-700 rounded-3xl p-8 sm:p-12 lg:p-16">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-4 text-white">Ready to automate your ads?</h2>
           <p className="text-blue-100 mb-8 max-w-lg mx-auto">Start managing Google, Meta, LinkedIn, and TikTok campaigns with AI today. 15 tool calls per month — no credit card required.</p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center mb-8">
             <Link href="/sign-up">

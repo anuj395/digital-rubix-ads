@@ -95,8 +95,8 @@ export default function SettingsPage() {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="text-muted-foreground mt-1">Manage your account and preferences.</p>
+        <h1 className="text-xl sm:text-2xl font-bold">Settings</h1>
+        <p className="text-sm text-muted-foreground mt-1">Manage your account and preferences.</p>
       </div>
 
       <Card>
@@ -173,9 +173,9 @@ export default function SettingsPage() {
           <CardTitle className="text-base">Subscription</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <p className="font-semibold">{planInfo.label} Plan</p>
                 <Badge className={cn("text-xs", planInfo.color)}>{planInfo.calls.toLocaleString()} calls/mo</Badge>
               </div>
@@ -184,8 +184,8 @@ export default function SettingsPage() {
               </p>
             </div>
             {plan !== "max" && (
-              <Link href="/billing">
-                <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5">
+              <Link href="/billing" className="flex-shrink-0">
+                <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5 w-full sm:w-auto">
                   <Zap className="w-3.5 h-3.5" /> Upgrade
                 </Button>
               </Link>

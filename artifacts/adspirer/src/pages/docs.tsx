@@ -261,7 +261,7 @@ export default function DocsPage() {
     <div className="min-h-screen bg-white">
       <PublicNav />
 
-      <div className="flex max-w-7xl mx-auto">
+      <div className="flex max-w-7xl mx-auto min-w-0">
         {/* Sidebar */}
         <aside className="hidden lg:block w-60 border-r min-h-screen sticky top-16 h-[calc(100vh-64px)] overflow-y-auto flex-shrink-0">
           <div className="p-4 border-b">
@@ -322,7 +322,7 @@ export default function DocsPage() {
         </aside>
 
         {/* Main */}
-        <main className="flex-1 max-w-4xl px-6 lg:px-10 py-10">
+        <main className="flex-1 min-w-0 max-w-4xl px-4 sm:px-6 lg:px-10 py-8 sm:py-10">
 
           {/* INTRODUCTION */}
           <section id="introduction" className="mb-16 scroll-mt-20">
@@ -336,8 +336,8 @@ export default function DocsPage() {
               </div>
             </div>
 
-            <div className="bg-blue-50 border border-blue-100 rounded-xl p-6 mb-8">
-              <h2 className="text-xl font-bold text-gray-900 mt-0 mb-3">What is Digital Rubix — Ads Campaigns?</h2>
+            <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 sm:p-6 mb-8">
+              <h2 className="text-lg sm:text-xl font-bold text-gray-900 mt-0 mb-3 break-words">What is Digital Rubix — Ads Campaigns?</h2>
               <p className="text-gray-700 leading-relaxed">
                 Digital Rubix is a hosted <strong>MCP (Model Context Protocol) server</strong> with <strong>235 tools</strong> across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads — plus a built-in <strong>Looker Studio link generator</strong> that opens pre-wired dashboards for any connected Google Ads or GA4 account in one click. It connects your advertising accounts to 9 AI assistants — Claude, Claude Code, ChatGPT, Cursor, Gemini CLI, Windsurf, VS Code (Copilot), Cline, and Zed. Once connected, you can manage all your campaigns through natural language — no dashboards, no manual exports.
               </p>

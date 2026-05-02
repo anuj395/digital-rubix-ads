@@ -196,3 +196,16 @@ Note: Ad platform credentials (except Google developer token) are stored per-use
 - Session cookie named `dr.sid`, 30-day expiry, httpOnly, sameSite=lax
 - Stripe webhook requires raw body — handled in `app.ts` before JSON body-parser
 - All MCP API calls use retry with exponential backoff (max 3 attempts)
+
+## Responsive Design (Mobile / Tablet / Desktop)
+
+The full app is responsive from 360px phones up through tablet and desktop:
+
+- Viewport meta in `index.html`: `width=device-width, initial-scale=1, viewport-fit=cover` — no `maximum-scale` (pinch-zoom enabled for a11y).
+- Global CSS in `src/index.css`: `html, body { overflow-x: hidden; -webkit-text-size-adjust: 100% }`; long-word wrap (`overflow-wrap: anywhere`) scoped to prose elements (h1-h6, p, li, dt, dd, blockquote) — NOT applied to `pre/code/a` so code formatting is preserved.
+- Header / page-title rows across all pages use the pattern `flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3` with `min-w-0` on the title block and `shrink-0 self-start` on action buttons.
+- Authenticated `<main>` has `min-w-0 overflow-x-hidden`; sidebar has hamburger drawer below `lg`.
+- Public nav (`public-layout.tsx`) and authenticated header use 40x40 hit-target buttons for the menu toggle (a11y); password visibility toggles in sign-in/sign-up are 36x36.
+- Tab bars (setup, prompts) wrap in `overflow-x-auto whitespace-nowrap` with `shrink-0` tabs.
+- Pricing grid: `grid sm:grid-cols-2 lg:grid-cols-4`; billing plan grid: `grid sm:grid-cols-2`.
+- Hero typography uses `text-3xl sm:text-4xl md:text-5xl` with `break-words`; section padding uses `px-4 sm:px-6` and `py-10 sm:py-16`.

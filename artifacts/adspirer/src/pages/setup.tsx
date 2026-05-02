@@ -478,18 +478,18 @@ export default function SetupPage() {
   const snippet = client.configSnippet ? client.configSnippet(mcpUrl, isKeyAvailable ? `${apiKey.keyPrefix}...` : "YOUR_API_KEY") : null;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
+    <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">AI Client Setup</h1>
-        <p className="text-muted-foreground mt-1">Connect your AI assistant to Digital Rubix's MCP server in minutes.</p>
+        <h1 className="text-xl sm:text-2xl font-bold">AI Client Setup</h1>
+        <p className="text-sm text-muted-foreground mt-1">Connect your AI assistant to Digital Rubix's MCP server in minutes.</p>
       </div>
 
       {/* Tab switcher */}
-      <div className="flex gap-2 border-b border-border">
+      <div className="flex gap-2 border-b border-border overflow-x-auto">
         <button
           onClick={() => setActiveTab("setup")}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors",
+            "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0",
             activeTab === "setup"
               ? "border-primary text-foreground"
               : "border-transparent text-muted-foreground hover:text-foreground"
@@ -501,7 +501,7 @@ export default function SetupPage() {
         <button
           onClick={() => setActiveTab("skill")}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors",
+            "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0",
             activeTab === "skill"
               ? "border-primary text-foreground"
               : "border-transparent text-muted-foreground hover:text-foreground"

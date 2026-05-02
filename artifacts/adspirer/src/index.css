@@ -139,7 +139,16 @@
     @apply border-border;
   }
 
-  body {
+  html, body {
     @apply font-sans antialiased bg-background text-foreground;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Allow long words / URLs in flowing text to wrap so they don't push the
+     viewport wider than the screen. Scoped to prose-style elements only —
+     code blocks keep their own overflow-x-auto behaviour. */
+  p, h1, h2, h3, h4, h5, h6, li, dt, dd, blockquote {
+    overflow-wrap: anywhere;
   }
 }

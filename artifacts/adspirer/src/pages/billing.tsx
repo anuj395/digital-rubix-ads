@@ -120,10 +120,10 @@ export default function BillingPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
+    <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Billing</h1>
-        <p className="text-muted-foreground mt-1">Manage your subscription and view plan details.</p>
+        <h1 className="text-xl sm:text-2xl font-bold">Billing</h1>
+        <p className="text-sm text-muted-foreground mt-1">Manage your subscription and view plan details.</p>
       </div>
 
       {justUpgraded && (
@@ -147,8 +147,8 @@ export default function BillingPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <Badge className={cn("capitalize text-sm px-3 py-1", PLAN_COLORS[currentPlan])}>
                 {currentPlanInfo.label}
               </Badge>
@@ -156,7 +156,7 @@ export default function BillingPage() {
                 {currentPlanInfo.price === 0 ? "Free forever" : `$${currentPlanInfo.price}/month`}
               </span>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               {currentPlan !== "free" && (
                 <Button size="sm" variant="outline" onClick={handlePortal} disabled={loadingPortal} className="gap-1.5">
                   {loadingPortal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
@@ -211,7 +211,7 @@ export default function BillingPage() {
 
       <div>
         <h2 className="text-lg font-semibold mb-4">All Plans</h2>
-        <div className="grid md:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-4">
           {PLANS.map((plan) => {
             const isCurrent = currentPlan === plan.key;
             const isLoading = loadingPlan === plan.key;

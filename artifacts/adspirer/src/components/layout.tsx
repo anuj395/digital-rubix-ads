@@ -142,25 +142,32 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
-      <div className="flex-1 lg:ml-64 flex flex-col min-h-screen">
-        <header className="h-16 border-b bg-card/50 backdrop-blur flex items-center px-4 lg:px-8 gap-4">
-          <button className="lg:hidden" onClick={() => setSidebarOpen(true)}>
+      <div className="flex-1 lg:ml-64 flex flex-col min-h-screen min-w-0">
+        <header className="h-16 border-b bg-card/50 backdrop-blur flex items-center px-3 sm:px-4 lg:px-8 gap-2 sm:gap-4">
+          <button
+            className="lg:hidden inline-flex items-center justify-center w-10 h-10 -ml-2 rounded-md hover:bg-muted/50 transition-colors"
+            aria-label="Open menu"
+            onClick={() => setSidebarOpen(true)}
+          >
             <Menu className="w-5 h-5" />
           </button>
-          <div className="flex-1" />
+          <div className="flex-1 min-w-0" />
           {isAdmin && (
             <Link href="/admin">
-              <Button variant="ghost" size="sm" className="gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10">
+              <Button variant="ghost" size="sm" className="gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 px-2 sm:px-3">
                 <Shield className="w-4 h-4" />
-                Admin
+                <span className="hidden sm:inline">Admin</span>
               </Button>
             </Link>
           )}
           <Link href="/pricing">
-            <Button variant="outline" size="sm">Upgrade Plan</Button>
+            <Button variant="outline" size="sm" className="px-2 sm:px-3">
+              <span className="hidden sm:inline">Upgrade Plan</span>
+              <span className="sm:hidden">Upgrade</span>
+            </Button>
           </Link>
         </header>
-        <main className="flex-1 p-4 lg:p-8">
+        <main className="flex-1 p-3 sm:p-4 lg:p-8 min-w-0 overflow-x-hidden">
           {children}
         </main>
       </div>

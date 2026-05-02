@@ -128,14 +128,14 @@ export default function DashboardPage() {
   const mcpUrl = `${window.location.protocol}//${window.location.host}/mcp/sse`;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Connect your ad platforms and get your AI agent ready.</p>
+    <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold">Dashboard</h1>
+          <p className="text-sm text-muted-foreground mt-1">Connect your ad platforms and get your AI agent ready.</p>
         </div>
-        <Link href="/setup">
-          <Button className="bg-blue-600 hover:bg-blue-700 text-white">
+        <Link href="/setup" className="flex-shrink-0">
+          <Button className="bg-blue-600 hover:bg-blue-700 text-white w-full sm:w-auto">
             <Zap className="w-4 h-4 mr-2" />
             Setup AI Client
           </Button>

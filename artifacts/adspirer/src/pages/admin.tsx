@@ -2032,12 +2032,12 @@ export default function AdminPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Admin Panel</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold">Admin Panel</h1>
           <p className="text-muted-foreground text-sm mt-1">Full platform management for Digital Rubix</p>
         </div>
-        <Badge className="bg-red-500/20 text-red-400 border-red-500/30 text-xs px-3 py-1">Super Admin</Badge>
+        <Badge className="bg-red-500/20 text-red-400 border-red-500/30 text-xs px-3 py-1 self-start sm:self-auto">Super Admin</Badge>
       </div>
 
       <div className="flex gap-0.5 border-b overflow-x-auto">
