@@ -211,11 +211,15 @@ export async function createMcpServerForSession(auth: AuthContext) {
     logger.error({ err: e }, "Failed to load user skills for MCP session");
   }
 
-  const server = new McpServer({
-    name: "digital-rubix-mcp",
-    version: "2.0.0",
-    instructions: dynamicPrompt,
-  });
+  const server = new McpServer(
+    {
+      name: "digital-rubix-mcp",
+      version: "2.0.0",
+    },
+    {
+      instructions: dynamicPrompt,
+    },
+  );
 
   // Intercept every server.tool() registration to auto-record usage.
   // All tools use the 4-arg form: (name, description, schema, handler).

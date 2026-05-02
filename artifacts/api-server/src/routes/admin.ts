@@ -514,7 +514,7 @@ router.post("/credentials", ...adminOnly, async (req, res) => {
 });
 
 router.delete("/credentials/:key", ...adminOnly, async (req, res) => {
-  const key = req.params.key;
+  const key = String(req.params.key ?? "");
   if (!ALLOWED_CRED_KEYS.has(key)) {
     res.status(400).json({ error: "Invalid credential key" });
     return;

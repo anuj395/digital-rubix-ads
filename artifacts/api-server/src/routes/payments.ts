@@ -60,7 +60,7 @@ router.post("/checkout", requireSession, async (req, res) => {
     return;
   }
 
-  const userId = req.session!.userId;
+  const userId = req.session!.userId as string;
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
 
@@ -72,7 +72,7 @@ router.post("/checkout", requireSession, async (req, res) => {
   const sub = await getOrCreateSubscription(userId);
   const base = await getBaseUrl();
 
-  const sessionParams: Stripe.Checkout.SessionCreateParams = {
+  const sessionParams: Parameters<Stripe["checkout"]["sessions"]["create"]>[0] = {
     mode: "subscription",
     payment_method_types: ["card"],
     line_items: [{ price: priceId, quantity: 1 }],
@@ -106,7 +106,7 @@ router.get("/portal", requireSession, async (req, res) => {
     return;
   }
 
-  const userId = req.session!.userId;
+  const userId = req.session!.userId as string;
   const sub = await getOrCreateSubscription(userId);
 
   if (!sub.stripeCustomerId) {
@@ -191,8 +191,15 @@ router.post("/webhook", async (req, res) => {
       const sub = event.data.object as Stripe.Subscription;
       const customerId = sub.customer as string;
       const plan = sub.metadata?.plan ?? "free";
-      const periodStart = sub.current_period_start ? new Date(sub.current_period_start * 1000) : undefined;
-      const periodEnd = sub.current_period_end ? new Date(sub.current_period_end * 1000) : undefined;
+      // current_period_start/end were removed from the top-level Subscription type in newer
+      // Stripe SDKs (they now live on subscription items). The webhook payload still ships them
+      // for backward compatibility, so read them through `any`.
+      const subAny = sub as unknown as { current_period_start?: number; current_period_end?: number };
+      const itemPeriod = sub.items?.data?.[0] as unknown as { current_period_start?: number; current_period_end?: number } | undefined;
+      const startTs = subAny.current_period_start ?? itemPeriod?.current_period_start;
+      const endTs = subAny.current_period_end ?? itemPeriod?.current_period_end;
+      const periodStart = startTs ? new Date(startTs * 1000) : undefined;
+      const periodEnd = endTs ? new Date(endTs * 1000) : undefined;
       const [dbSub] = await db.select().from(subscriptions).where(eq(subscriptions.stripeCustomerId, customerId)).limit(1);
       await applyPlanUpdate(customerId, dbSub?.userId ?? null, plan, sub.id, periodStart, periodEnd);
       break;

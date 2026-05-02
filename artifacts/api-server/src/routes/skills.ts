@@ -39,7 +39,7 @@ router.post("/", requireSession, async (req, res) => {
 router.patch("/:id", requireSession, async (req, res) => {
   const user = await getSessionUser(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(String(req.params.id ?? ""), 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid skill ID" }); return; }
   const { name, description, content, category, isActive } = req.body;
   const validCategories = ["general", "google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"];
@@ -60,7 +60,7 @@ router.patch("/:id", requireSession, async (req, res) => {
 router.delete("/:id", requireSession, async (req, res) => {
   const user = await getSessionUser(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(String(req.params.id ?? ""), 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid skill ID" }); return; }
   const [deleted] = await db.delete(userSkills)
     .where(and(eq(userSkills.id, id), eq(userSkills.userId, user.id)))
