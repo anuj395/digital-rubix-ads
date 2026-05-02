@@ -370,7 +370,7 @@ export default function PromptsPage() {
           <div>
             <h1 className="text-2xl font-bold">Prompt Library</h1>
             <p className="text-muted-foreground text-sm mt-1">
-              Every tool has a ready-to-use prompt. Copy into Claude, ChatGPT, Cursor, or Gemini after connecting your accounts via MCP.
+              Every tool has a ready-to-use prompt. Copy into Claude, Claude Code, ChatGPT, Cursor, Gemini CLI, Windsurf, VS Code, Cline, or Zed after connecting your accounts via MCP.
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted rounded-lg px-3 py-2 flex-shrink-0">

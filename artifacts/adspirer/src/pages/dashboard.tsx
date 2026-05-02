@@ -312,7 +312,7 @@ export default function DashboardPage() {
         <Card>
           <CardContent className="pt-4">
             <p className="text-sm text-muted-foreground mb-3">
-              Use this URL when configuring your AI client (Claude, ChatGPT, Cursor, etc.):
+              Use this URL when configuring your AI client (Claude, Claude Code, ChatGPT, Cursor, Gemini CLI, Windsurf, VS Code, Cline, or Zed):
             </p>
             <div className="flex items-center gap-2 bg-muted rounded-md border px-3 py-2 font-mono text-sm">
               <span className="flex-1 truncate text-primary">{mcpUrl}</span>

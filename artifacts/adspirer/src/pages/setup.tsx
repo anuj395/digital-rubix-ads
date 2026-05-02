@@ -210,7 +210,7 @@ Always add after creating a Google Ads campaign.
 
 ## Tool Reference
 
-### Google Ads (81 tools)
+### Google Ads (85 tools)
 Account: \`google_list_accounts\`, \`google_switch_account\`
 Campaigns: \`google_list_campaigns\`, \`google_get_performance\`, \`google_pause_campaign\`, \`google_enable_campaign\`, \`google_update_budget\`, \`google_update_campaign\`, \`google_duplicate_campaign\`
 Ad Groups: \`google_list_ad_groups\`, \`google_create_ad_group\`, \`google_update_ad_group\`
@@ -220,10 +220,10 @@ Targeting: \`google_set_location_targeting\`, \`google_set_device_bids\`, \`goog
 Creation: \`google_create_search_campaign\`, \`google_create_display_campaign\`, \`google_create_pmax_campaign\`, \`google_create_demandgen_campaign\`, \`google_create_youtube_campaign\`
 Assets: \`google_upload_asset\`
 Analysis: \`google_analyze_wasted_spend\`, \`google_analyze_search_terms\`, \`google_get_campaign_structure\`, \`google_update_bid_strategy\`
-Extensions: \`google_add_sitelinks\`, \`google_add_callout_extensions\`, \`google_add_structured_snippets\`, \`google_list_campaign_extensions\`
+Extensions: \`google_add_sitelinks\`, \`google_add_callout_extensions\`, \`google_add_call_extension\`, \`google_add_message_extension\`, \`google_add_structured_snippets\`, \`google_list_campaign_extensions\`
 PMax: \`google_add_pmax_search_themes\`, \`google_get_pmax_search_themes\`, \`google_remove_pmax_search_themes\`, \`google_add_pmax_audience_signal\`
 
-### Meta Ads (45 tools)
+### Meta Ads (44 tools)
 Account: \`meta_get_account_info\` (call first — confirms currency)
 Campaigns: \`meta_list_campaigns\`, \`meta_get_insights\`, \`meta_pause_campaign\`, \`meta_enable_campaign\`, \`meta_create_campaign\`, \`meta_update_campaign\`, \`meta_duplicate\`
 Ad Sets: \`meta_list_ad_sets\`, \`meta_create_ad_set\`, \`meta_update_ad_set\`
@@ -250,11 +250,12 @@ Assets: \`tiktok_upload_asset\`
 Targeting: \`tiktok_search_location\`
 Analytics: \`tiktok_analyze_wasted_spend\`, \`tiktok_detect_creative_fatigue\`, \`tiktok_get_audience_insights\`, \`tiktok_analyze_geo_performance\`, \`tiktok_explain_anomaly\`, \`tiktok_optimize_budget\`
 
-### Account & Utility (14 tools)
+### Account & Utility (17 tools)
 Core: \`echo_test\`, \`get_connections_status\`, \`get_usage_status\`, \`get_business_profile\`, \`save_business_profile\`, \`generate_report_now\`
 Benchmarks: \`get_benchmark_context\`, \`audit_conversion_tracking\`
 Monitoring: \`create_monitor\`, \`list_monitors\`, \`delete_monitor\`
 Scheduling: \`schedule_brief\`, \`list_scheduled_tasks\`, \`manage_scheduled_task\`
+Skills: \`list_user_skills\`, \`save_user_skill\`, \`delete_user_skill\`
 
 ---
 

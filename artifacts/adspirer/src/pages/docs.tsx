@@ -364,7 +364,7 @@ export default function DocsPage() {
                 "Sign up at digitalrubix.com and create your account",
                 "Go to Dashboard → Ad Platforms and connect at least one ad account via OAuth",
                 "Go to Dashboard → API Keys and create an API key",
-                "Go to Dashboard → MCP Setup, pick your AI client (Claude, ChatGPT, Cursor…), and follow the steps",
+                "Go to Dashboard → MCP Setup, pick your AI client (Claude, Claude Code, ChatGPT, Cursor, Gemini CLI, Windsurf, VS Code, Cline, or Zed), and follow the steps",
                 'Ask your AI: "List my Google Ads campaigns" to confirm it works',
               ].map((text, i) => (
                 <div key={i} className="flex items-start gap-3">
@@ -641,7 +641,7 @@ export default function DocsPage() {
                 { q: "Can I connect multiple ad accounts per platform?", a: "Yes. You can connect multiple accounts per platform. For example, if you manage multiple Google Ads accounts, connect all of them and your AI can query any of them." },
                 { q: "What happens when I hit my tool call limit?", a: "The MCP server returns a usage limit error. Your AI will inform you. Upgrade at any time from the Dashboard → Billing section." },
                 { q: "Does the AI have write access to my ad accounts?", a: "Write access depends on which OAuth scopes you authorize during the connect flow. You can grant read-only access if you prefer not to allow writes." },
-                { q: "Which AI assistants support MCP?", a: "Any MCP-compatible AI: Claude (claude.ai), Claude Code, ChatGPT (Plus/Pro via Connectors), Cursor, Gemini CLI, Windsurf, and Codex." },
+                { q: "Which AI assistants support MCP?", a: "Any MCP-compatible AI. Today we ship one-click setup for 9 clients: Claude (claude.ai), Claude Code, ChatGPT (Plus/Pro via Connectors), Cursor, Gemini CLI, Windsurf, VS Code (Copilot), Cline, and Zed." },
                 { q: "Can I revoke access at any time?", a: "Yes. Go to Dashboard → Ad Platforms and click Disconnect. You can also revoke access directly from the ad platform's security settings." },
                 { q: "Do tool calls reset monthly?", a: "Yes. Your count resets on the 1st of each calendar month. Unused calls do not roll over." },
                 { q: "How do I get support?", a: "Use the support chat in your Dashboard. You can also check this documentation for step-by-step guides." },

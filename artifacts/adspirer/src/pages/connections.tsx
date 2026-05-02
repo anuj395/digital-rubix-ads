@@ -626,7 +626,7 @@ export default function ConnectionsPage() {
         <div>
           <h1 className="text-2xl font-bold">Connections</h1>
           <p className="text-muted-foreground mt-1">
-            Connect your ad platforms to manage them with AI — 107 tools across 4 platforms.
+            Connect your ad platforms to manage them with AI — 234 tools across 4 platforms.
           </p>
         </div>
         <div className="flex items-center gap-2">

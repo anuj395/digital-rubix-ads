@@ -100,7 +100,7 @@ export default function SignUpPage() {
           <p className="text-sm text-muted-foreground mb-4">15 free tool calls/month — no credit card required.</p>
 
           <div className="flex flex-wrap gap-2 mb-5">
-            {["Google Ads", "Meta Ads", "LinkedIn", "Claude", "ChatGPT"].map((t) => (
+            {["Google Ads", "Meta Ads", "LinkedIn", "TikTok", "Claude", "ChatGPT", "Cursor", "Gemini CLI", "+5 more"].map((t) => (
               <span key={t} className="flex items-center gap-1 text-xs text-green-700 bg-green-50 border border-green-100 rounded-full px-2.5 py-1">
                 <CheckCircle2 className="w-3 h-3" /> {t}
               </span>
