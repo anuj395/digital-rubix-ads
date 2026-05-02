@@ -226,8 +226,8 @@ const AI_CLIENT_DOCS = [
     name: "Gemini CLI",
     icon: "🔷",
     steps: [
-      { title: "Install Gemini CLI", desc: "Run: npm install -g @google-ai/gemini-cli (requires Node.js 18+)" },
-      { title: "Add Digital Rubix MCP server", desc: "Run this command:", codeSnippet: 'gemini mcp add digital-rubix --url https://yourdomain.com/mcp/sse --header "Authorization: Bearer YOUR_API_KEY"' },
+      { title: "Install Gemini CLI", desc: "Run: npm install -g @google/gemini-cli (requires Node.js 18+)" },
+      { title: "Add Digital Rubix MCP server", desc: "Run this command (URL is positional, transport is SSE):", codeSnippet: 'gemini mcp add digital-rubix https://yourdomain.com/mcp/sse --transport sse --header "Authorization: Bearer YOUR_API_KEY"' },
       { title: "Launch Gemini CLI", desc: "Run: gemini" },
       { title: "Start using", desc: 'Ask: "Give me a weekly performance summary across all my ad platforms"' },
     ],
@@ -339,7 +339,7 @@ export default function DocsPage() {
             <div className="bg-blue-50 border border-blue-100 rounded-xl p-6 mb-8">
               <h2 className="text-xl font-bold text-gray-900 mt-0 mb-3">What is Digital Rubix — Ads Campaigns?</h2>
               <p className="text-gray-700 leading-relaxed">
-                Digital Rubix is a hosted <strong>MCP (Model Context Protocol) server</strong> that connects your advertising accounts (Google Ads, Meta Ads, LinkedIn Ads, TikTok Ads) to AI assistants like Claude, ChatGPT, Cursor, and Gemini. Once connected, you can manage all your campaigns through natural language — no dashboards, no manual exports.
+                Digital Rubix is a hosted <strong>MCP (Model Context Protocol) server</strong> with <strong>234 tools</strong> across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads. It connects your advertising accounts to 9 AI assistants — Claude, Claude Code, ChatGPT, Cursor, Gemini CLI, Windsurf, VS Code (Copilot), Cline, and Zed. Once connected, you can manage all your campaigns through natural language — no dashboards, no manual exports.
               </p>
             </div>
 

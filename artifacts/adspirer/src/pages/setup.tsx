@@ -10,7 +10,7 @@ name: digital-rubix-ads
 description: Manage ad campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server. Use when the user wants to analyze performance, research keywords, create campaigns, optimize budgets, manage audiences, or audit ad accounts.
 ---
 
-Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (228 tools — Google Ads 81, Meta Ads 45, LinkedIn Ads 50, TikTok Ads 38, Utilities 14. Covers Google Search/PMax/Display/Demand Gen/YouTube, Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, and anomaly detection across all 4 platforms).
+Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (234 tools — Google Ads 85, Meta Ads 44, LinkedIn Ads 50, TikTok Ads 38, Utilities 17. Covers Google Search/PMax/Display/Demand Gen/YouTube with full extension automation (sitelinks, callouts, call, message, structured snippets, device bids), Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, anomaly detection, and user-defined custom skills across all 4 platforms).
 
 ## When to Use This Skill
 
@@ -364,7 +364,7 @@ const AI_CLIENTS = [
     steps: [
       { title: "Open Windsurf settings", desc: 'In Windsurf, click the hamburger menu → Settings → "Cascade" tab → scroll to "Model Context Protocol (MCP) Servers" → click "Add custom server".' },
       { title: "Paste this JSON config", desc: 'Windsurf opens `~/.codeium/windsurf/mcp_config.json` — paste the snippet below into the `mcpServers` block.' },
-      { title: "Refresh Cascade", desc: 'Click the refresh icon next to "MCP Servers". Digital Rubix should show as connected with all 231 tools.' },
+      { title: "Refresh Cascade", desc: 'Click the refresh icon next to "MCP Servers". Digital Rubix should show as connected with all 234 tools.' },
       { title: "Use in Cascade chat", desc: 'Open Cascade (Cmd+L) and ask: "List my Google Ads campaigns from last 7 days"' },
     ],
     configSnippet: (url: string, key: string) => JSON.stringify({
@@ -677,7 +677,7 @@ export default function SetupPage() {
                   <li>Name it <strong>"Digital Rubix Ads"</strong> and save</li>
                 </ol>
                 <p className="text-blue-700 text-xs mt-2">
-                  Once added, Claude will automatically use Digital Rubix tools whenever you mention ads — no need to ask it to use the MCP server. This skill covers all 228 tools across Google Ads, Meta, LinkedIn, and TikTok.
+                  Once added, Claude will automatically use Digital Rubix tools whenever you mention ads — no need to ask it to use the MCP server. This skill covers all 234 tools across Google Ads, Meta, LinkedIn, and TikTok.
                 </p>
               </div>
 

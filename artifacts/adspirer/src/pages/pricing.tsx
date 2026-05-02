@@ -15,7 +15,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Which AI assistants are supported?",
-    a: "Any AI that supports MCP works out of the box — Claude (claude.ai), Claude Code, Cursor, Gemini CLI, and ChatGPT (via the Plugins/GPT Actions layer). We provide ready-made config snippets for each on the Setup page.",
+    a: "Any AI that supports MCP works out of the box — Claude (claude.ai), Claude Code, ChatGPT, Cursor, Gemini CLI, Windsurf, VS Code (Copilot), Cline, and Zed. That's 9 supported clients today, and any new MCP-compatible AI will work without changes. We provide ready-made config snippets for each on the Setup page.",
   },
   {
     q: "Which ad platforms can I connect?",
@@ -60,7 +60,7 @@ const PLANS = [
     period: "/month",
     calls: "15",
     desc: "Test the platform. No credit card needed.",
-    features: ["15 tool calls/month", "All 4 ad platforms", "Claude, ChatGPT, Cursor", "MCP SSE transport", "Community support"],
+    features: ["15 tool calls/month", "All 4 ad platforms", "All 9 AI clients", "MCP SSE transport", "Community support"],
     cta: "Get started free",
     href: "/sign-up",
     highlight: false,

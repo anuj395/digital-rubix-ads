@@ -11,9 +11,14 @@ const DOCS_LINKS = [
   { label: "LinkedIn Ads Setup", href: "/docs/linkedin-ads" },
   { label: "TikTok Ads Setup", href: "/docs/tiktok-ads" },
   { label: "Claude Integration", href: "/docs/claude" },
+  { label: "Claude Code (CLI)", href: "/docs/claude-code" },
   { label: "ChatGPT Integration", href: "/docs/chatgpt" },
   { label: "Cursor Integration", href: "/docs/cursor" },
-  { label: "Gemini Integration", href: "/docs/gemini" },
+  { label: "Gemini CLI", href: "/docs/gemini" },
+  { label: "Windsurf", href: "/setup" },
+  { label: "VS Code (Copilot)", href: "/setup" },
+  { label: "Cline", href: "/setup" },
+  { label: "Zed", href: "/setup" },
 ];
 
 const PRICING_LINKS = [
@@ -106,6 +111,8 @@ export function PublicNav() {
             <Link href="/docs/claude" className="block text-sm text-gray-500 py-0.5" onClick={() => setMobileMenuOpen(false)}>→ Claude</Link>
             <Link href="/docs/chatgpt" className="block text-sm text-gray-500 py-0.5" onClick={() => setMobileMenuOpen(false)}>→ ChatGPT</Link>
             <Link href="/docs/cursor" className="block text-sm text-gray-500 py-0.5" onClick={() => setMobileMenuOpen(false)}>→ Cursor</Link>
+            <Link href="/docs/gemini" className="block text-sm text-gray-500 py-0.5" onClick={() => setMobileMenuOpen(false)}>→ Gemini CLI</Link>
+            <Link href="/setup" className="block text-sm text-gray-500 py-0.5" onClick={() => setMobileMenuOpen(false)}>→ Windsurf, VS Code, Cline, Zed</Link>
           </div>
           <Link href="/about" className="block text-sm font-medium py-1" onClick={() => setMobileMenuOpen(false)}>About</Link>
           <div className="flex gap-3 pt-2">
@@ -178,11 +185,13 @@ export function PublicFooter() {
             <ul className="space-y-3 text-sm">
               <li><Link href="/docs/chatgpt" className="hover:text-white transition-colors">ChatGPT</Link></li>
               <li><Link href="/docs/claude" className="hover:text-white transition-colors">Claude</Link></li>
-              <li><Link href="/docs/claude" className="hover:text-white transition-colors">Claude Code</Link></li>
+              <li><Link href="/docs/claude-code" className="hover:text-white transition-colors">Claude Code</Link></li>
               <li><Link href="/docs/cursor" className="hover:text-white transition-colors">Cursor</Link></li>
-              <li><Link href="/docs/gemini" className="hover:text-white transition-colors">Gemini</Link></li>
-              <li><Link href="/docs/cursor" className="hover:text-white transition-colors">Windsurf</Link></li>
-              <li><Link href="/docs/cursor" className="hover:text-white transition-colors">Codex</Link></li>
+              <li><Link href="/docs/gemini" className="hover:text-white transition-colors">Gemini CLI</Link></li>
+              <li><Link href="/setup" className="hover:text-white transition-colors">Windsurf</Link></li>
+              <li><Link href="/setup" className="hover:text-white transition-colors">VS Code (Copilot)</Link></li>
+              <li><Link href="/setup" className="hover:text-white transition-colors">Cline</Link></li>
+              <li><Link href="/setup" className="hover:text-white transition-colors">Zed</Link></li>
             </ul>
           </div>
 

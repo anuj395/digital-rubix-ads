@@ -5,12 +5,15 @@ import { cn } from "@/lib/utils";
 import { PublicNav, PublicFooter } from "@/components/public-layout";
 
 const AI_CLIENTS = [
-  { name: "Claude",    color: "bg-orange-500",  letter: "C" },
-  { name: "ChatGPT",  color: "bg-emerald-500", letter: "G" },
-  { name: "Cursor",   color: "bg-blue-500",    letter: "Cu" },
-  { name: "Gemini",   color: "bg-purple-500",  letter: "Ge" },
-  { name: "Codex",    color: "bg-slate-500",   letter: "Co" },
-  { name: "Windsurf", color: "bg-teal-500",    letter: "W" },
+  { name: "Claude",     color: "bg-orange-500",  letter: "C" },
+  { name: "ChatGPT",    color: "bg-emerald-500", letter: "G" },
+  { name: "Cursor",     color: "bg-blue-500",    letter: "Cu" },
+  { name: "Gemini",     color: "bg-purple-500",  letter: "Ge" },
+  { name: "Windsurf",   color: "bg-teal-500",    letter: "W" },
+  { name: "VS Code",    color: "bg-sky-600",     letter: "VS" },
+  { name: "Cline",      color: "bg-indigo-500",  letter: "Cl" },
+  { name: "Zed",        color: "bg-rose-500",    letter: "Z" },
+  { name: "Codex",      color: "bg-slate-500",   letter: "Co" },
 ];
 
 const AD_PLATFORMS = [
