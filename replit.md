@@ -209,3 +209,7 @@ The full app is responsive from 360px phones up through tablet and desktop:
 - Tab bars (setup, prompts) wrap in `overflow-x-auto whitespace-nowrap` with `shrink-0` tabs.
 - Pricing grid: `grid sm:grid-cols-2 lg:grid-cols-4`; billing plan grid: `grid sm:grid-cols-2`.
 - Hero typography uses `text-3xl sm:text-4xl md:text-5xl` with `break-words`; section padding uses `px-4 sm:px-6` and `py-10 sm:py-16`.
+
+## Documentation Audience Separation
+
+The public docs page (`/docs`) is client-facing. Operator/super-admin setup steps (creating Google/Meta/LinkedIn/TikTok developer apps, generating OAuth credentials, adding env secrets) are flagged with `adminOnly: true` on each step in `PLATFORM_DOCS` inside `artifacts/adspirer/src/pages/docs.tsx`. The renderer filters those out unless `useAuth().user.isAdmin === true`. Admins additionally see a purple "Admin only" badge on each gated step plus a banner explaining the dual view. Clients see only the two end-user steps per platform: "Connect in Dashboard" and "Test with your AI". AI-client integration docs (Claude / ChatGPT / Cursor / etc.) are entirely client-facing and shown to everyone.

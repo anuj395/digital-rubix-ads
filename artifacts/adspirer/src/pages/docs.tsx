@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { useParams } from "wouter";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, BookOpen, Search } from "lucide-react";
+import { ArrowRight, BookOpen, Search, Shield } from "lucide-react";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
 import { PublicNav, PublicFooter } from "@/components/public-layout";
 import { GoogleAdsIcon, MetaAdsIcon, LinkedInAdsIcon, TikTokAdsIcon, ClaudeIcon, ChatGPTIcon, CursorIcon, GeminiIcon } from "@/components/platform-icons";
+import { useAuth } from "@/context/auth";
 
 const PLATFORM_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   "google-ads": GoogleAdsIcon,
@@ -51,11 +52,11 @@ const PLATFORM_DOCS = [
     icon: "🟡",
     color: "border-yellow-200 bg-yellow-50",
     steps: [
-      { title: "Create a Google Ads Manager Account (MCC)", desc: "You need a Google Ads Manager Account to access the API. If you manage client accounts, you likely already have one. Go to ads.google.com to create one.", note: "A standard Google Ads account works if you only need access to your own campaigns." },
-      { title: "Apply for a Developer Token", desc: "Go to Google Ads → Tools & Settings → API Center. Click 'Apply for basic access'. Fill in your application — describe that you're building tools to manage your own campaigns.", note: "Developer token approval can take 1–3 business days for test access. Production access requires a more detailed application." },
-      { title: "Create OAuth 2.0 Credentials in Google Cloud", desc: "Go to console.cloud.google.com → APIs & Services → Credentials → Create Credentials → OAuth 2.0 Client ID. Choose 'Web application'. Add the Digital Rubix callback URL as an authorized redirect URI.", note: "Authorized redirect URI: https://yourdomain.com/api/oauth/google/callback" },
-      { title: "Enable the Google Ads API", desc: "In the Google Cloud Console, go to APIs & Services → Library, search for 'Google Ads API', and enable it for your project." },
-      { title: "Add secrets to your environment", desc: "In your Replit Secrets panel, add: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_ADS_DEVELOPER_TOKEN. These come from the OAuth credentials and the API Center page." },
+      { adminOnly: true, title: "Create a Google Ads Manager Account (MCC)", desc: "You need a Google Ads Manager Account to access the API. If you manage client accounts, you likely already have one. Go to ads.google.com to create one.", note: "A standard Google Ads account works if you only need access to your own campaigns." },
+      { adminOnly: true, title: "Apply for a Developer Token", desc: "Go to Google Ads → Tools & Settings → API Center. Click 'Apply for basic access'. Fill in your application — describe that you're building tools to manage your own campaigns.", note: "Developer token approval can take 1–3 business days for test access. Production access requires a more detailed application." },
+      { adminOnly: true, title: "Create OAuth 2.0 Credentials in Google Cloud", desc: "Go to console.cloud.google.com → APIs & Services → Credentials → Create Credentials → OAuth 2.0 Client ID. Choose 'Web application'. Add the Digital Rubix callback URL as an authorized redirect URI.", note: "Authorized redirect URI: https://yourdomain.com/api/oauth/google/callback" },
+      { adminOnly: true, title: "Enable the Google Ads API", desc: "In the Google Cloud Console, go to APIs & Services → Library, search for 'Google Ads API', and enable it for your project." },
+      { adminOnly: true, title: "Add secrets to your environment", desc: "In your Replit Secrets panel, add: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_ADS_DEVELOPER_TOKEN. These come from the OAuth credentials and the API Center page." },
       { title: "Connect in Dashboard", desc: "Go to your Digital Rubix dashboard → Ad Platforms → Google Ads → Connect. Authorize access. You can connect multiple accounts." },
       { title: "Test with your AI", desc: 'Ask your AI: "List my Google Ads campaigns" — you should see real campaign data returned.' },
     ],
@@ -77,11 +78,11 @@ const PLATFORM_DOCS = [
     icon: "🔵",
     color: "border-blue-200 bg-blue-50",
     steps: [
-      { title: "Create a Meta Developer Account", desc: "Go to developers.facebook.com and log in with your Facebook account. Accept the developer terms." },
-      { title: "Create a Meta App", desc: "Click My Apps → Create App. Choose 'Business' as the app type. Give it a name like 'Digital Rubix Ads Manager'." },
-      { title: "Add the Marketing API product", desc: "In your app dashboard, click 'Add Product' and select Marketing API. This gives your app access to create and manage ads.", note: "You need a verified Meta Business account to add the Marketing API." },
-      { title: "Configure Facebook Login redirect", desc: "Go to Facebook Login → Settings. Add your callback URL to 'Valid OAuth Redirect URIs'.", note: "Callback URL: https://yourdomain.com/api/oauth/meta/callback" },
-      { title: "Add App ID and App Secret to secrets", desc: "From the app dashboard, copy App ID and App Secret. Add them to Replit Secrets as META_APP_ID and META_APP_SECRET." },
+      { adminOnly: true, title: "Create a Meta Developer Account", desc: "Go to developers.facebook.com and log in with your Facebook account. Accept the developer terms." },
+      { adminOnly: true, title: "Create a Meta App", desc: "Click My Apps → Create App. Choose 'Business' as the app type. Give it a name like 'Digital Rubix Ads Manager'." },
+      { adminOnly: true, title: "Add the Marketing API product", desc: "In your app dashboard, click 'Add Product' and select Marketing API. This gives your app access to create and manage ads.", note: "You need a verified Meta Business account to add the Marketing API." },
+      { adminOnly: true, title: "Configure Facebook Login redirect", desc: "Go to Facebook Login → Settings. Add your callback URL to 'Valid OAuth Redirect URIs'.", note: "Callback URL: https://yourdomain.com/api/oauth/meta/callback" },
+      { adminOnly: true, title: "Add App ID and App Secret to secrets", desc: "From the app dashboard, copy App ID and App Secret. Add them to Replit Secrets as META_APP_ID and META_APP_SECRET." },
       { title: "Connect in Dashboard", desc: "Go to Dashboard → Ad Platforms → Meta Ads → Connect. Authorize access to your Facebook Pages and ad accounts." },
       { title: "Test with your AI", desc: 'Ask: "List my Meta ad campaigns" to verify the connection.' },
     ],
@@ -103,10 +104,10 @@ const PLATFORM_DOCS = [
     icon: "🔷",
     color: "border-sky-200 bg-sky-50",
     steps: [
-      { title: "Create a LinkedIn App", desc: "Go to developer.linkedin.com → My Apps → Create App. Associate it with a LinkedIn Company Page (required for ad access)." },
-      { title: "Request Marketing Developer Platform access", desc: "Under Products in your app, request 'Marketing Developer Platform'. LinkedIn reviews these manually.", note: "This can take 1–5 business days. Describe your use case clearly: managing your own ad campaigns via an AI assistant." },
-      { title: "Add OAuth redirect URL", desc: "In the Auth tab, add your callback URL.", note: "Callback URL: https://yourdomain.com/api/oauth/linkedin/callback" },
-      { title: "Copy Client ID and Secret", desc: "From the Auth tab, copy Client ID and Client Secret. Add to Replit Secrets as LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET." },
+      { adminOnly: true, title: "Create a LinkedIn App", desc: "Go to developer.linkedin.com → My Apps → Create App. Associate it with a LinkedIn Company Page (required for ad access)." },
+      { adminOnly: true, title: "Request Marketing Developer Platform access", desc: "Under Products in your app, request 'Marketing Developer Platform'. LinkedIn reviews these manually.", note: "This can take 1–5 business days. Describe your use case clearly: managing your own ad campaigns via an AI assistant." },
+      { adminOnly: true, title: "Add OAuth redirect URL", desc: "In the Auth tab, add your callback URL.", note: "Callback URL: https://yourdomain.com/api/oauth/linkedin/callback" },
+      { adminOnly: true, title: "Copy Client ID and Secret", desc: "From the Auth tab, copy Client ID and Client Secret. Add to Replit Secrets as LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET." },
       { title: "Connect in Dashboard", desc: "Go to Dashboard → Ad Platforms → LinkedIn Ads → Connect. Authorize Digital Rubix to access your Campaign Manager." },
       { title: "Test with your AI", desc: 'Ask: "Show my LinkedIn Ads campaigns" to verify.' },
     ],
@@ -127,10 +128,10 @@ const PLATFORM_DOCS = [
     icon: "⬛",
     color: "border-pink-200 bg-pink-50",
     steps: [
-      { title: "Create a TikTok for Business Developer Account", desc: "Go to ads.tiktok.com → Tools → TikTok for Developers. Create a developer account and then create a new app." },
-      { title: "Apply for Marketing API access", desc: "In your app settings, apply for the Marketing API. Fill in your business info and use case.", note: "TikTok reviews Marketing API applications — it can take 3–7 business days." },
-      { title: "Configure the redirect URL", desc: "Add your callback URL in the app settings.", note: "Callback URL: https://yourdomain.com/api/oauth/tiktok/callback" },
-      { title: "Get App ID and Secret", desc: "Copy App ID and App Secret from your developer app. Add to Replit Secrets as TIKTOK_APP_ID and TIKTOK_APP_SECRET." },
+      { adminOnly: true, title: "Create a TikTok for Business Developer Account", desc: "Go to ads.tiktok.com → Tools → TikTok for Developers. Create a developer account and then create a new app." },
+      { adminOnly: true, title: "Apply for Marketing API access", desc: "In your app settings, apply for the Marketing API. Fill in your business info and use case.", note: "TikTok reviews Marketing API applications — it can take 3–7 business days." },
+      { adminOnly: true, title: "Configure the redirect URL", desc: "Add your callback URL in the app settings.", note: "Callback URL: https://yourdomain.com/api/oauth/tiktok/callback" },
+      { adminOnly: true, title: "Get App ID and Secret", desc: "Copy App ID and App Secret from your developer app. Add to Replit Secrets as TIKTOK_APP_ID and TIKTOK_APP_SECRET." },
       { title: "Connect in Dashboard", desc: "Go to Dashboard → Ad Platforms → TikTok Ads → Connect. Authorize Digital Rubix to access your TikTok Ads Manager." },
       { title: "Test with your AI", desc: 'Ask: "List my TikTok Ads campaigns" to verify.' },
     ],
@@ -240,6 +241,8 @@ const AI_CLIENT_DOCS = [
 export default function DocsPage() {
   const params = useParams<{ slug?: string }>();
   const slug = params?.slug ?? "";
+  const { user } = useAuth();
+  const isAdmin = user?.isAdmin === true;
 
   const [activeSection, setActiveSection] = useState("introduction");
   const [activePlatform, setActivePlatform] = useState("google-ads");
@@ -397,7 +400,17 @@ export default function DocsPage() {
           {/* AD PLATFORMS */}
           <section id="ad-platforms" className="mb-16 scroll-mt-20">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">Ad Platform Setup</h2>
-            <p className="text-muted-foreground mb-6">Step-by-step setup for each ad platform. Each platform requires its own OAuth developer app.</p>
+            <p className="text-muted-foreground mb-6">
+              {isAdmin
+                ? "Step-by-step setup for each ad platform. Operator steps (creating developer apps and adding secrets) are marked Admin only — clients see only the connect step."
+                : "Connect your ad accounts in just two steps — Digital Rubix handles all the platform setup for you."}
+            </p>
+            {isAdmin && (
+              <div className="flex items-start gap-3 p-3 mb-6 rounded-lg bg-purple-50 border border-purple-200 text-sm text-purple-800">
+                <Shield className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <span>You're viewing operator/super-admin steps because you're signed in as admin. Clients won't see steps marked <strong>Admin only</strong>.</span>
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-2 mb-8">
               {PLATFORM_DOCS.map((p) => {
@@ -427,11 +440,21 @@ export default function DocsPage() {
                     {platform.name} — Full Setup Guide
                   </h3>
                   <div className="space-y-6">
-                    {platform.steps.map((step, i) => (
+                    {platform.steps
+                      .filter((step) => isAdmin || !("adminOnly" in step && step.adminOnly))
+                      .map((step, i) => (
                       <div key={i} className="flex gap-4">
                         <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm font-bold flex-shrink-0">{i + 1}</div>
-                        <div className="flex-1">
-                          <h4 className="font-semibold text-gray-900 mb-1">{step.title}</h4>
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-semibold text-gray-900 mb-1 flex items-center gap-2 flex-wrap">
+                            <span className="break-words">{step.title}</span>
+                            {"adminOnly" in step && step.adminOnly && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 border border-purple-200">
+                                <Shield className="w-3 h-3" />
+                                Admin only
+                              </span>
+                            )}
+                          </h4>
                           <p className="text-sm text-gray-700 mb-2">{step.desc}</p>
                           {step.note && (
                             <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-800">
