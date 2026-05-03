@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { createHash, randomBytes } from "crypto";
 import { db } from "@workspace/db";
-import { apiKeys, users, oauthCodes } from "@workspace/db";
+import { apiKeys, users, oauthCodes, oauthClients } from "@workspace/db";
 import { eq, and, lt } from "drizzle-orm";
 import { logger } from "../lib/logger.js";
 
@@ -28,15 +28,51 @@ router.get("/.well-known/oauth-authorization-server", (_req, res) => {
 });
 
 // ── Dynamic Client Registration (RFC 7591) ───────────────────────────────────
-// Required by MCP spec 2025-03-26 — Claude registers itself before starting OAuth
-router.post("/register", (req, res) => {
+// Required by MCP spec 2025-03-26 — Claude registers itself before starting OAuth.
+// Persists (client_id, redirect_uris) so /authorize can enforce exact-match binding.
+function isValidRedirectUri(u: string): boolean {
+  try {
+    const url = new URL(u);
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname);
+    return url.protocol === "https:" || (isLocal && (url.protocol === "http:" || url.protocol === "https:"));
+  } catch {
+    return false;
+  }
+}
+
+router.post("/register", async (req, res) => {
   const { client_name, redirect_uris, grant_types, response_types, token_endpoint_auth_method } = req.body ?? {};
+
+  if (!Array.isArray(redirect_uris) || redirect_uris.length === 0) {
+    res.status(400).json({ error: "invalid_redirect_uri", error_description: "redirect_uris is required and must be a non-empty array" });
+    return;
+  }
+  const cleanRedirects: string[] = [];
+  for (const r of redirect_uris) {
+    if (typeof r !== "string" || !isValidRedirectUri(r)) {
+      res.status(400).json({ error: "invalid_redirect_uri", error_description: `invalid redirect_uri: ${String(r)}` });
+      return;
+    }
+    cleanRedirects.push(r);
+  }
+
   const client_id = randomBytes(16).toString("hex");
-  logger.info({ client_name, redirect_uris }, "OAuth: dynamic client registration");
+  const name = typeof client_name === "string" ? client_name.slice(0, 255) : "MCP Client";
+
+  await db.insert(oauthClients).values({
+    clientId: client_id,
+    clientName: name,
+    redirectUris: cleanRedirects,
+    grantTypes: Array.isArray(grant_types) ? grant_types : ["authorization_code"],
+    responseTypes: Array.isArray(response_types) ? response_types : ["code"],
+    tokenEndpointAuthMethod: typeof token_endpoint_auth_method === "string" ? token_endpoint_auth_method : "none",
+  });
+
+  logger.info({ client_id, client_name: name, redirect_uris: cleanRedirects }, "OAuth: dynamic client registration persisted");
   res.status(201).json({
     client_id,
-    client_name: client_name ?? "MCP Client",
-    redirect_uris: redirect_uris ?? [],
+    client_name: name,
+    redirect_uris: cleanRedirects,
     grant_types: grant_types ?? ["authorization_code"],
     response_types: response_types ?? ["code"],
     token_endpoint_auth_method: token_endpoint_auth_method ?? "none",
@@ -94,16 +130,29 @@ router.get("/authorize", async (req, res) => {
   }
 
   // Validate redirect_uri shape: only http(s) URLs to known-safe hosts (or localhost for dev).
-  try {
-    const ru = new URL(redirect_uri);
-    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(ru.hostname);
-    const isHttps = ru.protocol === "https:";
-    if (!isLocal && !isHttps) {
-      res.status(400).send("invalid_request: redirect_uri must be https or localhost");
-      return;
-    }
-  } catch {
-    res.status(400).send("invalid_request: malformed redirect_uri");
+  if (!isValidRedirectUri(redirect_uri)) {
+    res.status(400).send("invalid_request: redirect_uri must be https or localhost");
+    return;
+  }
+
+  // Bind redirect_uri to client_id via persisted dynamic client registration.
+  // Required to prevent a malicious MCP client from substituting its own redirect.
+  if (!client_id) {
+    res.status(400).send("invalid_request: client_id is required");
+    return;
+  }
+  const [registered] = await db.select()
+    .from(oauthClients)
+    .where(eq(oauthClients.clientId, client_id))
+    .limit(1);
+  if (!registered) {
+    logger.warn({ client_id }, "OAuth /authorize: rejected — unknown client_id");
+    res.status(400).send("invalid_client: unknown client_id");
+    return;
+  }
+  if (!registered.redirectUris.includes(redirect_uri)) {
+    logger.warn({ client_id, redirect_uri, registered: registered.redirectUris }, "OAuth /authorize: rejected — redirect_uri not registered");
+    res.status(400).send("invalid_request: redirect_uri does not match a registered URI for this client");
     return;
   }
 
@@ -183,6 +232,20 @@ router.post("/token", async (req, res) => {
     logger.warn({ sent: redirect_uri, stored: codeRow.redirectUri }, "OAuth: token rejected - redirect_uri mismatch");
     res.status(400).json({ error: "invalid_grant", error_description: "redirect_uri mismatch" });
     return;
+  }
+
+  // Re-verify client_id ↔ redirect_uri binding at token time (defence in depth).
+  if (codeRow.clientId) {
+    const [registered] = await db.select()
+      .from(oauthClients)
+      .where(eq(oauthClients.clientId, codeRow.clientId))
+      .limit(1);
+    if (!registered || !registered.redirectUris.includes(codeRow.redirectUri)) {
+      logger.warn({ clientId: codeRow.clientId }, "OAuth: token rejected - client/redirect binding invalid");
+      await db.delete(oauthCodes).where(eq(oauthCodes.code, code));
+      res.status(400).json({ error: "invalid_grant", error_description: "client/redirect binding invalid" });
+      return;
+    }
   }
 
   // Verify PKCE
