@@ -6,12 +6,13 @@ import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import type { AuthContext } from "../server.js";
 import { logger } from "../../lib/logger.js";
+import { decryptAccountTokens } from "../../lib/tokenCrypto.js";
 
 async function getGoogleAccount(userId: string) {
   const [account] = await db.select().from(connectedAccounts)
     .where(and(eq(connectedAccounts.userId, userId), eq(connectedAccounts.platform, "google_ads")))
     .limit(1);
-  return account ?? null;
+  return account ? decryptAccountTokens(account) : null;
 }
 
 /**

@@ -4,6 +4,8 @@ import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { requireSession } from "../../middlewares/sessionAuth.js";
 import { logger } from "../../lib/logger.js";
+import { encryptToken, decryptToken } from "../../lib/tokenCrypto.js";
+import { issueOAuthState, consumeOAuthState } from "../../lib/oauthState.js";
 
 const router = Router();
 
@@ -85,18 +87,20 @@ async function refreshAccessToken(refreshToken: string): Promise<string | null> 
 }
 
 async function getValidToken(account: any): Promise<string | null> {
+  const currentAccess = decryptToken(account.accessToken);
+  const currentRefresh = decryptToken(account.refreshToken);
   const isExpired = account.tokenExpiresAt && new Date(account.tokenExpiresAt) <= new Date(Date.now() + 60_000);
-  if (!isExpired) return account.accessToken;
-  if (!account.refreshToken) return account.accessToken;
-  const newToken = await refreshAccessToken(account.refreshToken);
+  if (!isExpired) return currentAccess;
+  if (!currentRefresh) return currentAccess;
+  const newToken = await refreshAccessToken(currentRefresh);
   if (newToken) {
     const expiresAt = new Date(Date.now() + 3600 * 1000);
     await db.update(connectedAccounts)
-      .set({ accessToken: newToken, tokenExpiresAt: expiresAt, updatedAt: new Date() })
+      .set({ accessToken: encryptToken(newToken)!, tokenExpiresAt: expiresAt, updatedAt: new Date() })
       .where(and(eq(connectedAccounts.userId, account.userId), eq(connectedAccounts.platform, "google_ads")));
     return newToken;
   }
-  return account.accessToken;
+  return currentAccess;
 }
 
 async function gaqlSearch(customerId: string, accessToken: string, developerToken: string, query: string, loginId?: string): Promise<any[]> {
@@ -177,14 +181,14 @@ async function fetchAccessibleCustomers(accessToken: string, developerToken: str
   return results;
 }
 
-router.get("/connect", requireSession, (_req, res) => {
+router.get("/connect", requireSession, (req, res) => {
   const { clientId, clientSecret } = getCreds();
   if (!clientId || !clientSecret) {
     res.status(400).json({ error: "Google Ads OAuth credentials are not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Admin → Integrations." });
     return;
   }
   const { redirectUri } = getCreds();
-  const state = crypto.randomUUID();
+  const state = issueOAuthState(req, "google_ads");
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", redirectUri);
@@ -197,8 +201,13 @@ router.get("/connect", requireSession, (_req, res) => {
 });
 
 router.get("/callback", async (req, res) => {
-  const { code, error } = req.query as Record<string, string>;
+  const { code, error, state } = req.query as Record<string, string>;
   if (error) { res.redirect("/connections?error=google_oauth_denied"); return; }
+  if (!consumeOAuthState(req, "google_ads", state)) {
+    logger.warn("Google OAuth: state mismatch — rejecting callback");
+    res.redirect("/connections?error=google_oauth_state");
+    return;
+  }
 
   const { clientId, clientSecret, redirectUri, developerToken } = getCreds();
   try {
@@ -246,12 +255,14 @@ router.get("/callback", async (req, res) => {
       metadata.ga4Properties = ga4Properties;
     }
 
+    const encAccess = encryptToken(tokens.access_token)!;
+    const encRefresh = encryptToken(tokens.refresh_token ?? null);
     await db.insert(connectedAccounts).values({
       userId, platform: "google_ads",
       accountId: profile.id ?? "google_user",
       accountName: profile.name ?? profile.email ?? "Google Ads Account",
-      accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token ?? null,
+      accessToken: encAccess,
+      refreshToken: encRefresh,
       tokenExpiresAt: expiresAt,
       scopes: SCOPES,
       googleCustomerId: primaryCustomerId,
@@ -259,8 +270,8 @@ router.get("/callback", async (req, res) => {
     }).onConflictDoUpdate({
       target: [connectedAccounts.userId, connectedAccounts.platform],
       set: {
-        accessToken: tokens.access_token,
-        refreshToken: tokens.refresh_token ?? null,
+        accessToken: encAccess,
+        refreshToken: encRefresh,
         tokenExpiresAt: expiresAt,
         ...(primaryCustomerId ? { googleCustomerId: primaryCustomerId } : {}),
         metadata,

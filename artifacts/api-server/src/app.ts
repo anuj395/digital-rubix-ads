@@ -12,6 +12,7 @@ import router from "./routes/index.js";
 import oauthServerRouter from "./routes/oauth-server.js";
 import { logger } from "./lib/logger.js";
 import { handleMcpSse, handleMcpMessage, handleMcpPost } from "./mcp/server.js";
+import { csrfOriginCheck } from "./middlewares/csrf.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -84,10 +85,14 @@ app.use((err: unknown, _req: express.Request, res: express.Response, next: expre
   next(err);
 });
 
+if (isProd && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 16)) {
+  throw new Error("SESSION_SECRET is required in production (>= 16 chars). Generate with: openssl rand -hex 32");
+}
+
 app.use(
   session({
     name: "dr.sid",
-    secret: process.env.SESSION_SECRET ?? "changeme-please-set-SESSION_SECRET",
+    secret: process.env.SESSION_SECRET ?? "dev-only-do-not-use-in-prod-changeme",
     resave: false,
     saveUninitialized: false,
     store: new PgSession({
@@ -107,6 +112,7 @@ app.use(
 
 app.use("/api/auth", authLimiter);
 app.use("/api", apiLimiter);
+app.use("/api", csrfOriginCheck);
 app.use("/api", router);
 app.use("/", oauthServerRouter);
 

@@ -3,6 +3,8 @@ import { db } from "@workspace/db";
 import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { requireSession } from "../../middlewares/sessionAuth.js";
+import { encryptToken } from "../../lib/tokenCrypto.js";
+import { issueOAuthState, consumeOAuthState } from "../../lib/oauthState.js";
 
 const router = Router();
 
@@ -15,13 +17,13 @@ function getCreds() {
   };
 }
 
-router.get("/connect", requireSession, (_req, res) => {
+router.get("/connect", requireSession, (req, res) => {
   const { appId, appSecret, redirectUri } = getCreds();
   if (!appId || !appSecret) {
     res.status(400).json({ error: "TikTok Ads OAuth credentials are not configured. Add TIKTOK_APP_ID and TIKTOK_APP_SECRET in Admin → Integrations." });
     return;
   }
-  const state = crypto.randomUUID();
+  const state = issueOAuthState(req, "tiktok_ads");
   const url = new URL("https://business-api.tiktok.com/portal/auth");
   url.searchParams.set("app_id", appId);
   url.searchParams.set("redirect_uri", redirectUri);
@@ -30,8 +32,12 @@ router.get("/connect", requireSession, (_req, res) => {
 });
 
 router.get("/callback", async (req, res) => {
-  const { auth_code, error } = req.query as Record<string, string>;
+  const { auth_code, error, state } = req.query as Record<string, string>;
   if (error) { res.redirect("/connections?error=tiktok_oauth_denied"); return; }
+  if (!consumeOAuthState(req, "tiktok_ads", state)) {
+    res.redirect("/connections?error=tiktok_oauth_state");
+    return;
+  }
 
   const { appId, appSecret } = getCreds();
   try {
@@ -50,16 +56,17 @@ router.get("/callback", async (req, res) => {
 
     const expiresAt = expires_in ? new Date(Date.now() + expires_in * 1000) : null;
 
+    const encAccess = encryptToken(access_token)!;
     await db.insert(connectedAccounts).values({
       userId, platform: "tiktok_ads",
       accountId: advertiser_id ?? "tiktok_user",
       accountName: `TikTok Advertiser ${advertiser_id}`,
-      accessToken: access_token, refreshToken: null,
+      accessToken: encAccess, refreshToken: null,
       tokenExpiresAt: expiresAt, scopes: scope ?? "",
       metadata: { advertiserId: advertiser_id },
     }).onConflictDoUpdate({
       target: [connectedAccounts.userId, connectedAccounts.platform],
-      set: { accessToken: access_token, tokenExpiresAt: expiresAt, updatedAt: new Date() },
+      set: { accessToken: encAccess, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
     res.redirect("/connections?connected=tiktok_ads");

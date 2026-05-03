@@ -21,7 +21,7 @@ router.get("/.well-known/oauth-authorization-server", (_req, res) => {
     registration_endpoint: `${base}/register`,
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code"],
-    code_challenge_methods_supported: ["S256", "plain"],
+    code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
     scopes_supported: ["mcp"],
   });
@@ -78,6 +78,32 @@ router.get("/authorize", async (req, res) => {
   }
   if (!redirect_uri) {
     res.status(400).send("missing redirect_uri");
+    return;
+  }
+
+  // Require PKCE S256 (OAuth 2.1 / MCP spec). Reject "plain" and missing challenges.
+  if (!code_challenge) {
+    logger.warn({ client_id }, "OAuth /authorize: rejected — code_challenge required");
+    res.status(400).send("invalid_request: code_challenge is required (PKCE S256)");
+    return;
+  }
+  if (code_challenge_method && code_challenge_method !== "S256") {
+    logger.warn({ method: code_challenge_method }, "OAuth /authorize: rejected — only S256 PKCE allowed");
+    res.status(400).send("invalid_request: code_challenge_method must be S256");
+    return;
+  }
+
+  // Validate redirect_uri shape: only http(s) URLs to known-safe hosts (or localhost for dev).
+  try {
+    const ru = new URL(redirect_uri);
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(ru.hostname);
+    const isHttps = ru.protocol === "https:";
+    if (!isLocal && !isHttps) {
+      res.status(400).send("invalid_request: redirect_uri must be https or localhost");
+      return;
+    }
+  } catch {
+    res.status(400).send("invalid_request: malformed redirect_uri");
     return;
   }
 

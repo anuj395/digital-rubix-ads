@@ -6,6 +6,7 @@ import { adminOnly, isAdminUser } from "../middlewares/adminOnly.js";
 import { createToolCatalog } from "../mcp/server.js";
 import { requireSession } from "../middlewares/sessionAuth.js";
 import { randomUUID } from "crypto";
+import { encryptToken } from "../lib/tokenCrypto.js";
 
 const router = Router();
 
@@ -435,7 +436,7 @@ router.get("/integrations", ...adminOnly, (_req, res) => {
         configured: bool("STRIPE_SECRET_KEY"),
         webhookConfigured: bool("STRIPE_WEBHOOK_SECRET"),
         priceIds: { plus: bool("STRIPE_PLUS_PRICE_ID"), pro: bool("STRIPE_PRO_PRICE_ID"), max: bool("STRIPE_MAX_PRICE_ID") },
-        webhookUrl: `${BASE}/api/payments/stripe/webhook`,
+        webhookUrl: `${BASE}/api/payments/webhook`,
         envVars: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PLUS_PRICE_ID", "STRIPE_PRO_PRICE_ID", "STRIPE_MAX_PRICE_ID"],
         consoleUrl: "https://dashboard.stripe.com",
         note: "Get Secret Key from Stripe Dashboard → Developers → API Keys. Create recurring Products/Prices for Plus, Pro, Max plans and copy the price_xxx IDs. Set up a webhook endpoint pointing to the URL above.",
@@ -506,10 +507,12 @@ router.post("/credentials", ...adminOnly, async (req, res) => {
     return;
   }
   const dbKey = `${CRED_PREFIX}${key}`;
+  const trimmed = value.trim();
+  const encrypted = encryptToken(trimmed)!;
   await db.insert(platformSettings)
-    .values({ key: dbKey, value: value.trim(), updatedAt: new Date() })
-    .onConflictDoUpdate({ target: platformSettings.key, set: { value: value.trim(), updatedAt: new Date() } });
-  process.env[key] = value.trim();
+    .values({ key: dbKey, value: encrypted, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: platformSettings.key, set: { value: encrypted, updatedAt: new Date() } });
+  process.env[key] = trimmed;
   res.json({ success: true });
 });
 

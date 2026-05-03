@@ -176,7 +176,9 @@ psql "$DATABASE_URL" < schema.sql              # push DB schema directly
 
 ## Required Environment Variables
 
-- `SESSION_SECRET` — secret for express-session cookie signing
+- `SESSION_SECRET` — secret for express-session cookie signing (REQUIRED in production, must be ≥16 chars; app refuses to boot otherwise)
+- `TOKEN_ENCRYPTION_KEY` — REQUIRED in production. ≥32 chars; used as the AES-256-GCM key for encrypting OAuth tokens and admin-saved credentials at rest. Generate with `openssl rand -hex 32`. In dev, falls back to a key derived from SESSION_SECRET with a warning.
+- `ALLOWED_ORIGINS` — optional comma-separated list of origins for CSRF Origin/Referer check (defaults to `https://digitalrubix.co,https://www.digitalrubix.co` in prod)
 - `ADMIN_EMAILS` — comma-separated admin emails
 - `DATABASE_URL` — PostgreSQL connection string
 - `PUBLIC_URL` — base URL for OAuth redirect URIs and Stripe webhook
@@ -188,6 +190,25 @@ psql "$DATABASE_URL" < schema.sql              # push DB schema directly
 - `STRIPE_PLUS_PRICE_ID`, `STRIPE_PRO_PRICE_ID`, `STRIPE_MAX_PRICE_ID`
 
 Note: Ad platform credentials (except Google developer token) are stored per-user in `connected_accounts` via OAuth. Admin-level credentials (Stripe keys, Google developer token) are stored in the `platform_settings` table with `cred.` prefix and loaded into `process.env` at startup via `loadCredentials.ts`.
+
+## Security at Rest & in Transit (launch-readiness pass)
+
+- **OAuth token encryption (AES-256-GCM)**: `lib/tokenCrypto.ts` provides `encryptToken` / `decryptToken` / `decryptAccountTokens` with an `enc:v1:<iv>:<tag>:<cipher>` (base64url) wire format. All `connected_accounts.access_token` / `refresh_token` writes in `routes/oauth/{google,meta,linkedin,tiktok}.ts` go through `encryptToken`. All MCP-tool reads (`mcp/tools/{google,meta,linkedin,tiktok}.ts`) decrypt via the per-platform `getXAccount()` helper. Google's `getValidToken` decrypts/refreshes/re-encrypts. `decryptToken` returns the input unchanged if it lacks the `enc:v1:` prefix, giving a zero-downtime migration over existing plaintext rows.
+- **Admin-saved credentials**: `POST /api/admin/credentials` encrypts the value before storing in `platform_settings`. `loadCredentials.ts` decrypts on startup before populating `process.env`, and won't overwrite a real env var supplied via Replit Secrets.
+- **MCP OAuth server (`oauth-server.ts`)**: `/authorize` now requires PKCE `code_challenge` with `code_challenge_method=S256` (rejects `plain` / missing). `redirect_uri` shape-checked: must be HTTPS or `localhost`/`127.0.0.1`. `/.well-known/oauth-authorization-server` advertises only `S256`. NOTE: dynamic client registration is still in-memory only — a stricter `client_id ↔ redirect_uri` binding via a persisted `oauth_clients` table is a known follow-up (see Launch Follow-ups below).
+- **Ad-platform OAuth state CSRF** (`lib/oauthState.ts`): every `/api/oauth/{platform}/connect` issues a per-session, 10-minute, single-use random state stored in `req.session.oauthStates[platform]`. Each `/callback` requires a constant-time match before token exchange. Meta preserves its existing `state:userId` composite — only the first segment is the CSRF token.
+- **CSRF middleware** (`middlewares/csrf.ts`): mounted on `/api`, prod-only. Bypasses safe methods, the Stripe webhook, and OAuth callbacks. Rejects state-changing requests whose `Origin`/`Referer` is not in `ALLOWED_ORIGINS`.
+- **Production secret enforcement**: `app.ts` throws on boot if `NODE_ENV=production` and `SESSION_SECRET` is missing or <16 chars. `tokenCrypto.ts` throws if `TOKEN_ENCRYPTION_KEY` is missing in production.
+- **Stripe webhook URL**: admin Integrations panel now correctly advertises `${BASE}/api/payments/webhook` (the real route — was previously `/api/payments/stripe/webhook` which 404'd).
+
+## Launch Follow-ups (not strictly blocking, but high-priority)
+
+- **MCP OAuth dynamic-client registration is in-memory only.** `/register` returns a `client_id` but doesn't persist anything, so `/authorize` can't enforce that an incoming `redirect_uri` was actually registered for that `client_id`. PKCE protects against passive code interception; it does NOT protect against an attacker who controls a malicious MCP client. Mitigation: persist `(client_id, redirect_uris[])` in a new `oauth_clients` table and require exact-match in `/authorize` and `/token`.
+- **No per-account login lockout.** IP rate-limit (20/15min) is in place; per-email progressive backoff is not.
+- **No email verification** before API-key generation.
+- **No admin audit log** for password resets or credentials rotation.
+- **No automated migrations** — Drizzle still uses `push`. Production schema drift is a real risk; switch to `drizzle-kit generate` + committed migration files.
+- **Dead deps**: `@clerk/react`, `@clerk/express`, `express-mysql-session` are unused; `users.clerk_id` column is dead.
 
 ## Production Notes
 

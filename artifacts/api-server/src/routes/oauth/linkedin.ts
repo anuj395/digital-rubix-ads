@@ -3,6 +3,8 @@ import { db } from "@workspace/db";
 import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { requireSession } from "../../middlewares/sessionAuth.js";
+import { encryptToken } from "../../lib/tokenCrypto.js";
+import { issueOAuthState, consumeOAuthState } from "../../lib/oauthState.js";
 
 const router = Router();
 
@@ -17,13 +19,13 @@ function getCreds() {
   };
 }
 
-router.get("/connect", requireSession, (_req, res) => {
+router.get("/connect", requireSession, (req, res) => {
   const { clientId, clientSecret, redirectUri } = getCreds();
   if (!clientId || !clientSecret) {
     res.status(400).json({ error: "LinkedIn Ads OAuth credentials are not configured. Add LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET in Admin → Integrations." });
     return;
   }
-  const state = crypto.randomUUID();
+  const state = issueOAuthState(req, "linkedin_ads");
   const url = new URL("https://www.linkedin.com/oauth/v2/authorization");
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", clientId);
@@ -34,8 +36,12 @@ router.get("/connect", requireSession, (_req, res) => {
 });
 
 router.get("/callback", async (req, res) => {
-  const { code, error } = req.query as Record<string, string>;
+  const { code, error, state } = req.query as Record<string, string>;
   if (error) { res.redirect("/connections?error=linkedin_oauth_denied"); return; }
+  if (!consumeOAuthState(req, "linkedin_ads", state)) {
+    res.redirect("/connections?error=linkedin_oauth_state");
+    return;
+  }
 
   const { clientId, clientSecret, redirectUri } = getCreds();
   try {
@@ -66,14 +72,16 @@ router.get("/callback", async (req, res) => {
     const lastName = profile.lastName?.localized?.en_US ?? "";
     const name = `${firstName} ${lastName}`.trim() || "LinkedIn Account";
 
+    const encAccess = encryptToken(tokens.access_token)!;
+    const encRefresh = encryptToken(tokens.refresh_token ?? null);
     await db.insert(connectedAccounts).values({
       userId, platform: "linkedin_ads", accountId: profile.id, accountName: name,
-      accessToken: tokens.access_token, refreshToken: tokens.refresh_token ?? null,
+      accessToken: encAccess, refreshToken: encRefresh,
       tokenExpiresAt: expiresAt, scopes: SCOPES,
       metadata: { email, linkedInId: profile.id },
     }).onConflictDoUpdate({
       target: [connectedAccounts.userId, connectedAccounts.platform],
-      set: { accessToken: tokens.access_token, refreshToken: tokens.refresh_token ?? null, tokenExpiresAt: expiresAt, updatedAt: new Date() },
+      set: { accessToken: encAccess, refreshToken: encRefresh, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
     res.redirect("/connections?connected=linkedin_ads");

@@ -5,12 +5,13 @@ import { db } from "@workspace/db";
 import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import type { AuthContext } from "../server.js";
+import { decryptAccountTokens } from "../../lib/tokenCrypto.js";
 
 async function getLinkedInAccount(userId: string) {
   const [account] = await db.select().from(connectedAccounts)
     .where(and(eq(connectedAccounts.userId, userId), eq(connectedAccounts.platform, "linkedin_ads")))
     .limit(1);
-  return account ?? null;
+  return account ? decryptAccountTokens(account) : null;
 }
 
 async function callLinkedInApi(accessToken: string, path: string, method = "GET", body?: object) {

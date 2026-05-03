@@ -4,6 +4,8 @@ import { connectedAccounts } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { requireSession } from "../../middlewares/sessionAuth.js";
 import { logger } from "../../lib/logger.js";
+import { encryptToken } from "../../lib/tokenCrypto.js";
+import { issueOAuthState, consumeOAuthState } from "../../lib/oauthState.js";
 
 const router = Router();
 
@@ -26,7 +28,8 @@ router.get("/connect", requireSession, (req, res) => {
     return;
   }
   const userId = req.session?.userId ?? "";
-  const state = `${crypto.randomUUID()}:${userId}`;
+  const stateToken = issueOAuthState(req, "meta_ads");
+  const state = `${stateToken}:${userId}`;
   const url = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`);
   url.searchParams.set("client_id", appId);
   url.searchParams.set("redirect_uri", redirectUri);
@@ -43,6 +46,14 @@ router.get("/callback", async (req, res) => {
     logger.warn({ error, error_description }, "Meta OAuth denied by user");
     const detail = encodeURIComponent(error_description ?? error ?? "Access denied");
     res.redirect(`/connections?error=meta_oauth_denied&detail=${detail}`);
+    return;
+  }
+
+  // Verify state CSRF token (first segment of "state:userId" composite)
+  const stateToken = (state ?? "").split(":")[0] ?? "";
+  if (!consumeOAuthState(req, "meta_ads", stateToken)) {
+    logger.warn("Meta OAuth: state mismatch — rejecting callback");
+    res.redirect("/connections?error=meta_oauth_state");
     return;
   }
 
@@ -83,14 +94,15 @@ router.get("/callback", async (req, res) => {
 
     const expiresAt = longLived.expires_in ? new Date(Date.now() + longLived.expires_in * 1000) : null;
 
+    const encAccess = encryptToken(accessToken)!;
     await db.insert(connectedAccounts).values({
       userId, platform: "meta_ads", accountId: profile.id,
       accountName: profile.name ?? "Meta Ads Account",
-      accessToken, refreshToken: null, tokenExpiresAt: expiresAt, scopes: SCOPES,
+      accessToken: encAccess, refreshToken: null, tokenExpiresAt: expiresAt, scopes: SCOPES,
       metadata: { email: profile.email, facebookId: profile.id },
     }).onConflictDoUpdate({
       target: [connectedAccounts.userId, connectedAccounts.platform],
-      set: { accessToken, tokenExpiresAt: expiresAt, updatedAt: new Date() },
+      set: { accessToken: encAccess, tokenExpiresAt: expiresAt, updatedAt: new Date() },
     });
 
     logger.info({ userId, metaUserId: profile.id }, "Meta Ads account connected successfully");
