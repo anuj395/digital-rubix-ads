@@ -1796,6 +1796,184 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
   );
 
   server.tool(
+    "google_search_user_lists",
+    "Find Google Ads remarketing / Customer Match / Combined Audience user lists by name. Returns resource names you can attach with google_attach_audience.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your active account"),
+      query: z.string().optional().describe("Substring to match against user_list.name (case-insensitive). Omit to list all."),
+      limit: z.number().min(1).max(200).default(50),
+    },
+    async ({ customerId, query, limit }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const where = query ? `WHERE user_list.name LIKE '%${query.replace(/'/g, "''")}%'` : "";
+        const gaql = `SELECT user_list.resource_name, user_list.id, user_list.name, user_list.type, user_list.size_for_display, user_list.size_for_search, user_list.membership_status FROM user_list ${where} ORDER BY user_list.name LIMIT ${limit}`;
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query: gaql }, loginCustomerId) as any[];
+        const lists = (data[0]?.results ?? []).map((r: any) => ({
+          resourceName: r.userList?.resourceName,
+          id: r.userList?.id,
+          name: r.userList?.name,
+          type: r.userList?.type,
+          sizeForDisplay: r.userList?.sizeForDisplay,
+          sizeForSearch: r.userList?.sizeForSearch,
+          status: r.userList?.membershipStatus,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify({ count: lists.length, user_lists: lists }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_attach_audience",
+    "Attach a remarketing user list, Customer Match list, combined audience, or in-market segment to a Search / Display / Demand Gen / Video campaign or ad group. Use mode='observation' for Search bidding-only, 'targeting' to restrict reach, or 'exclusion' to keep converters out.",
+    {
+      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your active account"),
+      level: z.enum(["campaign", "ad_group"]).describe("Where to attach: 'campaign' (one rule for all ad groups) or 'ad_group' (per ad group)"),
+      campaignId: z.string().optional().describe("Required if level='campaign'. Numeric ID or full resource name."),
+      adGroupId: z.string().optional().describe("Required if level='ad_group'. Numeric ID or full resource name."),
+      audienceResourceName: z.string().optional().describe("Resource name of an `audience` (e.g. customers/X/audiences/Y) — combined audiences."),
+      userListResourceName: z.string().optional().describe("Resource name of a `user_list` (e.g. customers/X/userLists/Y) — remarketing or Customer Match. Find via google_search_user_lists."),
+      userInterestId: z.string().optional().describe("Numeric `user_interest` ID for an in-market / affinity segment. Find via google_search_audiences."),
+      mode: z.enum(["targeting", "observation", "exclusion"]).default("observation").describe("How the audience is used. For Search 'observation' is the recommended bidding-signal mode; 'exclusion' negates."),
+    },
+    async ({ customerId, level, campaignId, adGroupId, audienceResourceName, userListResourceName, userInterestId, mode }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const provided = [audienceResourceName, userListResourceName, userInterestId].filter(Boolean).length;
+        if (provided !== 1) return { content: [{ type: "text" as const, text: "Provide exactly one of: audienceResourceName, userListResourceName, userInterestId." }], isError: true };
+        if (level === "campaign" && !campaignId) return { content: [{ type: "text" as const, text: "campaignId is required when level='campaign'." }], isError: true };
+        if (level === "ad_group" && !adGroupId) return { content: [{ type: "text" as const, text: "adGroupId is required when level='ad_group'." }], isError: true };
+
+        const criterion: Record<string, any> = { negative: mode === "exclusion" };
+        if (audienceResourceName) criterion.audience = { audience: audienceResourceName };
+        else if (userListResourceName) criterion.userList = { userList: userListResourceName };
+        else if (userInterestId) criterion.userInterest = { userInterestCategory: `userInterests/${userInterestId.replace(/^userInterests\//, "")}` };
+
+        let endpoint: string;
+        if (level === "campaign") {
+          const cId = campaignId!.startsWith("customers/") ? campaignId! : `customers/${cleanId}/campaigns/${campaignId}`;
+          criterion.campaign = cId;
+          endpoint = `customers/${cleanId}/campaignCriteria:mutate`;
+        } else {
+          const agId = adGroupId!.startsWith("customers/") ? adGroupId! : `customers/${cleanId}/adGroups/${adGroupId}`;
+          criterion.adGroup = agId;
+          endpoint = `customers/${cleanId}/adGroupCriteria:mutate`;
+        }
+        const data = await callGoogleApi(account.accessToken, endpoint, "POST", { operations: [{ create: criterion }] }, loginCustomerId) as any;
+        const created = data.results?.[0]?.resourceName;
+
+        let modeNote = "";
+        if (level === "ad_group" && mode !== "exclusion") {
+          const agRn = (criterion.adGroup as string);
+          const bidOnly = mode === "observation";
+          try {
+            await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroups:mutate`, "POST", {
+              operations: [{
+                update: { resourceName: agRn, targetingSetting: { targetRestrictions: [{ targetingDimension: "AUDIENCE", bidOnly }] } },
+                updateMask: "targeting_setting.target_restrictions",
+              }],
+            }, loginCustomerId);
+            modeNote = ` Ad group AUDIENCE targeting set to ${bidOnly ? "OBSERVATION (bid_only=true)" : "TARGETING (bid_only=false)"}.`;
+          } catch (modeErr: any) {
+            modeNote = ` (Note: criterion attached, but failed to update ad-group targeting mode: ${modeErr?.message ?? modeErr})`;
+          }
+        }
+
+        return { content: [{ type: "text" as const, text: JSON.stringify({ attached: true, criterion_resource_name: created, level, mode, message: `Audience ${mode === "exclusion" ? "excluded from" : "attached to"} ${level} as ${mode}.${modeNote}` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_set_ad_group_audience_mode",
+    "Switch an ad group's AUDIENCE dimension between observation (bid-only) and targeting (restrict reach). Use after attaching audiences if you need to flip the mode without re-attaching.",
+    {
+      customerId: z.string().optional(),
+      adGroupId: z.string().describe("Ad group numeric ID or full resource name"),
+      mode: z.enum(["targeting", "observation"]).describe("'observation' = bid signals only (no reach restriction). 'targeting' = restrict to listed audiences."),
+    },
+    async ({ customerId, adGroupId, mode }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        const agRn = adGroupId.startsWith("customers/") ? adGroupId : `customers/${cleanId}/adGroups/${adGroupId}`;
+        const bidOnly = mode === "observation";
+        await callGoogleApi(account.accessToken, `customers/${cleanId}/adGroups:mutate`, "POST", {
+          operations: [{
+            update: { resourceName: agRn, targetingSetting: { targetRestrictions: [{ targetingDimension: "AUDIENCE", bidOnly }] } },
+            updateMask: "targeting_setting.target_restrictions",
+          }],
+        }, loginCustomerId);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ updated: true, ad_group: agRn, mode, bid_only: bidOnly, message: `Ad group AUDIENCE dimension set to ${mode.toUpperCase()}.` }) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "google_list_campaign_audiences",
+    "List all audience criteria currently attached to a campaign or ad group (user lists, combined audiences, in-market, affinity), with mode (positive/negative).",
+    {
+      customerId: z.string().optional(),
+      campaignId: z.string().optional().describe("Campaign numeric ID — lists campaign-level audiences."),
+      adGroupId: z.string().optional().describe("Ad group numeric ID — lists ad-group-level audiences (use either campaignId or adGroupId)."),
+    },
+    async ({ customerId, campaignId, adGroupId }) => {
+      const account = await getGoogleAccount(auth.userId);
+      if (!account) return noAccount();
+      try {
+        if (!campaignId && !adGroupId) return { content: [{ type: "text" as const, text: "Provide either campaignId or adGroupId." }], isError: true };
+        const activeId = customerId ?? account.googleCustomerId ?? "";
+        const cleanId = activeId.replace(/-/g, "");
+        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID set." }], isError: true };
+        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
+        let gaql: string;
+        if (campaignId) {
+          gaql = `SELECT campaign_criterion.resource_name, campaign_criterion.type, campaign_criterion.negative, campaign_criterion.user_list.user_list, campaign_criterion.audience.audience, campaign_criterion.user_interest.user_interest_category FROM campaign_criterion WHERE campaign.id = ${campaignId} AND campaign_criterion.type IN ('USER_LIST','AUDIENCE','USER_INTEREST') LIMIT 200`;
+        } else {
+          gaql = `SELECT ad_group_criterion.resource_name, ad_group_criterion.type, ad_group_criterion.negative, ad_group_criterion.user_list.user_list, ad_group_criterion.audience.audience, ad_group_criterion.user_interest.user_interest_category, ad_group.targeting_setting.target_restrictions FROM ad_group_criterion WHERE ad_group.id = ${adGroupId} AND ad_group_criterion.type IN ('USER_LIST','AUDIENCE','USER_INTEREST') LIMIT 200`;
+        }
+        const data = await callGoogleApi(account.accessToken, `customers/${cleanId}/googleAds:searchStream`, "POST", { query: gaql }, loginCustomerId) as any[];
+        const rows = data[0]?.results ?? [];
+        const audiences = rows.map((r: any) => {
+          const c = r.campaignCriterion ?? r.adGroupCriterion ?? {};
+          return {
+            resourceName: c.resourceName,
+            type: c.type,
+            mode: c.negative ? "exclusion" : "positive",
+            userList: c.userList?.userList,
+            audience: c.audience?.audience,
+            userInterest: c.userInterest?.userInterestCategory,
+          };
+        });
+        const targetingMode = rows[0]?.adGroup?.targetingSetting?.targetRestrictions?.find((t: any) => t.targetingDimension === "AUDIENCE");
+        return { content: [{ type: "text" as const, text: JSON.stringify({ count: audiences.length, audiences, ad_group_audience_mode: targetingMode ? (targetingMode.bidOnly ? "OBSERVATION" : "TARGETING") : undefined }, null, 2) }] };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
     "google_get_account_info",
     "Get account-level information including currency, timezone, optimization score, and manager account hierarchy for the active Google Ads account.",
     { customerId: z.string().optional().describe("Google Ads customer ID — defaults to your active account") },

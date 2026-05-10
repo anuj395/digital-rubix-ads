@@ -10,7 +10,7 @@ name: digital-rubix-ads
 description: Manage ad campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server. Use when the user wants to analyze performance, research keywords, create campaigns, optimize budgets, manage audiences, or audit ad accounts.
 ---
 
-Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (234 tools — Google Ads 80, Meta Ads 44, LinkedIn Ads 50, TikTok Ads 38, Utilities 18 including a Looker Studio link generator. Covers Google Search/PMax/Display/Demand Gen/YouTube with full extension automation (sitelinks, callouts, call, message, structured snippets, device bids), Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, anomaly detection, and user-defined custom skills across all 4 platforms).
+Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (238 tools — Google Ads 88, Meta Ads 44, LinkedIn Ads 50, TikTok Ads 38, Utilities 18 including a Looker Studio link generator. Covers Google Search/PMax/Display/Demand Gen/YouTube with full extension automation (sitelinks, callouts, call, message, structured snippets, device bids), Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, anomaly detection, and user-defined custom skills across all 4 platforms).
 
 ## When to Use This Skill
 
@@ -210,7 +210,7 @@ Always add after creating a Google Ads campaign.
 
 ## Tool Reference
 
-### Google Ads (85 tools)
+### Google Ads (88 tools)
 Account: \`google_list_accounts\`, \`google_switch_account\`
 Campaigns: \`google_list_campaigns\`, \`google_get_performance\`, \`google_pause_campaign\`, \`google_enable_campaign\`, \`google_update_budget\`, \`google_update_campaign\`, \`google_duplicate_campaign\`
 Ad Groups: \`google_list_ad_groups\`, \`google_create_ad_group\`, \`google_update_ad_group\`
@@ -365,7 +365,7 @@ const AI_CLIENTS = [
     steps: [
       { title: "Open Windsurf settings", desc: 'In Windsurf, click the hamburger menu → Settings → "Cascade" tab → scroll to "Model Context Protocol (MCP) Servers" → click "Add custom server".' },
       { title: "Paste this JSON config", desc: 'Windsurf opens `~/.codeium/windsurf/mcp_config.json` — paste the snippet below into the `mcpServers` block.' },
-      { title: "Refresh Cascade", desc: 'Click the refresh icon next to "MCP Servers". Digital Rubix should show as connected with all 234 tools.' },
+      { title: "Refresh Cascade", desc: 'Click the refresh icon next to "MCP Servers". Digital Rubix should show as connected with all 238 tools.' },
       { title: "Use in Cascade chat", desc: 'Open Cascade (Cmd+L) and ask: "List my Google Ads campaigns from last 7 days"' },
     ],
     configSnippet: (url: string, key: string) => JSON.stringify({
@@ -678,7 +678,7 @@ export default function SetupPage() {
                   <li>Name it <strong>"Digital Rubix Ads"</strong> and save</li>
                 </ol>
                 <p className="text-blue-700 text-xs mt-2">
-                  Once added, Claude will automatically use Digital Rubix tools whenever you mention ads — no need to ask it to use the MCP server. This skill covers all 234 tools across Google Ads, Meta, LinkedIn, and TikTok plus Looker Studio dashboards.
+                  Once added, Claude will automatically use Digital Rubix tools whenever you mention ads — no need to ask it to use the MCP server. This skill covers all 238 tools across Google Ads, Meta, LinkedIn, and TikTok plus Looker Studio dashboards.
                 </p>
               </div>
 
