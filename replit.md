@@ -177,7 +177,7 @@ psql "$DATABASE_URL" < schema.sql              # push DB schema directly
 ## Required Environment Variables
 
 - `SESSION_SECRET` — secret for express-session cookie signing (REQUIRED in production, must be ≥16 chars; app refuses to boot otherwise)
-- `TOKEN_ENCRYPTION_KEY` — REQUIRED in production. ≥32 chars; used as the AES-256-GCM key for encrypting OAuth tokens and admin-saved credentials at rest. Generate with `openssl rand -hex 32`. In dev, falls back to a key derived from SESSION_SECRET with a warning.
+- `TOKEN_ENCRYPTION_KEY` — Optional but RECOMMENDED. ≥32 chars; AES-256-GCM key for encrypting OAuth tokens and admin-saved credentials at rest. Generate with `openssl rand -hex 32`. If not set, the key is derived from `SESSION_SECRET` (which must be ≥16 chars) with a warning logged on first use. Setting a dedicated `TOKEN_ENCRYPTION_KEY` allows independent key rotation.
 - `ALLOWED_ORIGINS` — optional comma-separated list of origins for CSRF Origin/Referer check (defaults to `https://digitalrubix.co,https://www.digitalrubix.co` in prod)
 - `ADMIN_EMAILS` — comma-separated admin emails
 - `DATABASE_URL` — PostgreSQL connection string
@@ -199,7 +199,7 @@ Note: Ad platform credentials (except Google developer token) are stored per-use
 - **Persisted MCP client registration**: dynamic `/register` (RFC 7591) writes to the `oauth_clients` table with the registered redirect URIs. `/authorize` and `/token` both look up `client_id` and require an exact match against the registered `redirect_uris` array — preventing a malicious MCP client from substituting its own redirect. Registration also rejects non-HTTPS / non-localhost redirect schemes (e.g. `javascript:`).
 - **Ad-platform OAuth state CSRF** (`lib/oauthState.ts`): every `/api/oauth/{platform}/connect` issues a per-session, 10-minute, single-use random state stored in `req.session.oauthStates[platform]`. Each `/callback` requires a constant-time match before token exchange. Meta preserves its existing `state:userId` composite — only the first segment is the CSRF token.
 - **CSRF middleware** (`middlewares/csrf.ts`): mounted on `/api`, prod-only. Bypasses safe methods, the Stripe webhook, and OAuth callbacks. Rejects state-changing requests whose `Origin`/`Referer` is not in `ALLOWED_ORIGINS`.
-- **Production secret enforcement**: `app.ts` throws on boot if `NODE_ENV=production` and `SESSION_SECRET` is missing or <16 chars. `tokenCrypto.ts` throws if `TOKEN_ENCRYPTION_KEY` is missing in production.
+- **Production secret enforcement**: `app.ts` throws on boot if `NODE_ENV=production` and `SESSION_SECRET` is missing or <16 chars. `tokenCrypto.ts` derives the AES-256 key from `TOKEN_ENCRYPTION_KEY` if set, otherwise from `SESSION_SECRET` (with a warning) — tokens are encrypted at rest in either case. Throws only if both are missing.
 - **Stripe webhook URL**: admin Integrations panel now correctly advertises `${BASE}/api/payments/webhook` (the real route — was previously `/api/payments/stripe/webhook` which 404'd).
 
 ## Launch Follow-ups (not strictly blocking, but high-priority)

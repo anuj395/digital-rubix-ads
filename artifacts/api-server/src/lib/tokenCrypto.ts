@@ -4,25 +4,37 @@ import { logger } from "./logger.js";
 const ALGO = "aes-256-gcm";
 const PREFIX = "enc:v1:";
 
+let _warnedDerived = false;
 function getKey(): Buffer {
   const raw = process.env.TOKEN_ENCRYPTION_KEY;
   if (raw && raw.length >= 32) {
     return createHash("sha256").update(raw).digest();
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "TOKEN_ENCRYPTION_KEY is required in production (>= 32 chars). Generate with: openssl rand -hex 32",
-    );
+  // Fallback: derive a 32-byte key from SESSION_SECRET (must exist & be ≥16 chars,
+  // which is already enforced at boot in production). Tokens remain encrypted at rest;
+  // operators can rotate by setting a dedicated TOKEN_ENCRYPTION_KEY later.
+  const sessionSecret = process.env.SESSION_SECRET;
+  if (sessionSecret && sessionSecret.length >= 16) {
+    if (!_warnedDerived) {
+      logger.warn(
+        { env: process.env.NODE_ENV },
+        "TOKEN_ENCRYPTION_KEY not set — deriving AES-256 key from SESSION_SECRET. Tokens are still encrypted at rest. For best practice (independent rotation), set a dedicated TOKEN_ENCRYPTION_KEY (openssl rand -hex 32).",
+      );
+      _warnedDerived = true;
+    }
+    return createHash("sha256").update(`token-enc:${sessionSecret}`).digest();
   }
-  const fallback = process.env.SESSION_SECRET ?? "dev-only-token-encryption-key";
-  if (!getKey._warned) {
-    logger.warn("TOKEN_ENCRYPTION_KEY not set — deriving dev key from SESSION_SECRET. Do NOT use in production.");
-    getKey._warned = true;
+  // Dev-only last resort
+  if (process.env.NODE_ENV !== "production") {
+    if (!_warnedDerived) {
+      logger.warn("TOKEN_ENCRYPTION_KEY and SESSION_SECRET both missing — using dev placeholder key.");
+      _warnedDerived = true;
+    }
+    return createHash("sha256").update("dev-only-token-encryption-key").digest();
   }
-  return createHash("sha256").update(fallback).digest();
-}
-namespace getKey {
-  export let _warned = false;
+  throw new Error(
+    "Cannot derive token encryption key: neither TOKEN_ENCRYPTION_KEY nor SESSION_SECRET (>=16 chars) is set.",
+  );
 }
 
 export function encryptToken(plain: string | null | undefined): string | null {
