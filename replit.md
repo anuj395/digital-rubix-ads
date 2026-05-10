@@ -52,7 +52,7 @@ Tables: `users`, `connected_accounts`, `api_keys`, `tool_calls`, `subscriptions`
 - Endpoint: `/mcp/message?sessionId=<id>` (POST) — receives MCP messages
 - MCP server name: `digital-rubix-mcp`, version 2.0.0
 - Creates a new `McpServer` per SSE session; auth context passed via closure
-- **235 tools** across 5 modules (exceeds adspirer's 175+):
+- **234 tools** across 5 modules (exceeds adspirer's 175+):
 
 ### Google Ads (81 tools)
 Account (3: list_accounts, switch_account, get_account_info), Campaigns (9 incl. smart_display, shopping), Ad Groups (5 incl. pause/enable), Keywords (7), Ads (6 incl. pause/enable/update_rsa), Extensions (4), PMax (6 incl. list/create asset_groups), Targeting (8 incl. geo_exclusions, ad_schedule, customer_match), Conversions (2: list/create), Labels (3: list/create/apply), Analysis (8 incl. auction_insights, landing_page, audience_performance, shopping_performance), Optimization (2: get/apply recommendations)

@@ -825,7 +825,7 @@ export default function ConnectionsPage() {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold">Connections</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Connect your ad platforms to manage them with AI — 235 tools across 4 platforms, plus one-click Looker Studio dashboards.
+            Connect your ad platforms to manage them with AI — 234 tools across 4 platforms, plus one-click Looker Studio dashboards.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">

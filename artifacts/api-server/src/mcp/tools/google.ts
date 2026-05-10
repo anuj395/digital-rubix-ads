@@ -1796,38 +1796,6 @@ export function registerGoogleAdsTools(server: McpServer, auth: AuthContext) {
   );
 
   server.tool(
-    "google_add_structured_snippets",
-    "Add structured snippet extensions to a Google Ads campaign. Snippets show additional details like services, product types, or locations below your ad.",
-    {
-      customerId: z.string().optional().describe("Google Ads customer ID — defaults to your currently active account"),
-      campaignId: z.string().describe("Campaign ID to attach snippets to"),
-      header: z.enum(["Services", "Types", "Brands", "Courses", "Degree programs", "Destinations", "Featured hotels", "Insurance coverage", "Models", "Neighborhoods", "Service catalog", "Shows", "Styles"]).describe("Snippet header category"),
-      values: z.array(z.string()).min(3).max(10).describe("3-10 snippet values (e.g. ['Web Design', 'SEO', 'PPC'] for header 'Services')"),
-    },
-    async ({ customerId, campaignId, header, values }) => {
-      const account = await getGoogleAccount(auth.userId);
-      if (!account) return noAccount();
-      try {
-        const activeId = customerId ?? account.googleCustomerId ?? "";
-        const cleanId = activeId.replace(/-/g, "");
-        if (!cleanId) return { content: [{ type: "text" as const, text: "No customer ID provided and no active account set." }], isError: true };
-        const loginCustomerId = resolveLoginCustomerId((account.metadata as any) ?? {}, cleanId);
-        const extData = await callGoogleApi(account.accessToken, `customers/${cleanId}/extensions:mutate`, "POST", {
-          operations: [{ create: { extensionType: "STRUCTURED_SNIPPET", structuredSnippetFeedItem: { header, values } } }]
-        }, loginCustomerId) as any;
-        const extRN = extData.results?.[0]?.resourceName;
-        if (!extRN) return { content: [{ type: "text" as const, text: "Failed to create structured snippet extension." }], isError: true };
-        const campaignExtData = await callGoogleApi(account.accessToken, `customers/${cleanId}/campaignExtensionSettings:mutate`, "POST", {
-          operations: [{ create: { campaign: `customers/${cleanId}/campaigns/${campaignId}`, extensionType: "STRUCTURED_SNIPPET", extensionFeedItems: [extRN] } }]
-        }, loginCustomerId) as any;
-        return { content: [{ type: "text" as const, text: JSON.stringify({ extension_id: extRN, campaign_id: campaignId, header, values, message: `Structured snippets "${header}: ${values.join(", ")}" added to campaign ${campaignId}.`, result: campaignExtData.results?.[0] }) }] };
-      } catch (e: any) {
-        return { content: [{ type: "text" as const, text: formatApiError("Google Ads", e) }], isError: true };
-      }
-    }
-  );
-
-  server.tool(
     "google_get_account_info",
     "Get account-level information including currency, timezone, optimization score, and manager account hierarchy for the active Google Ads account.",
     { customerId: z.string().optional().describe("Google Ads customer ID — defaults to your active account") },
