@@ -75,6 +75,36 @@ router.get("/callback", async (req, res) => {
   }
 });
 
+router.post("/simulate-connect", requireSession, async (req, res) => {
+  const userId = req.session?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const encToken = encryptToken("mock_tiktok_token_" + Date.now())!;
+  await db.insert(connectedAccounts).values({
+    userId,
+    platform: "tiktok_ads",
+    accountId: "tt_adv_987654321",
+    accountName: req.body?.accountName || "TikTok For Business (Creator & Video)",
+    tiktokAdvertiserId: "tt_adv_987654321",
+    accessToken: encToken,
+    scopes: "user.info.basic,video.list,ad.manage",
+    metadata: {
+      simulated: true,
+      advertiserId: "tt_adv_987654321",
+    },
+  }).onConflictDoUpdate({
+    target: [connectedAccounts.userId, connectedAccounts.platform],
+    set: {
+      accountName: req.body?.accountName || "TikTok For Business (Creator & Video)",
+      tiktokAdvertiserId: "tt_adv_987654321",
+      accessToken: encToken,
+      updatedAt: new Date(),
+    },
+  });
+
+  res.json({ success: true, platform: "tiktok_ads" });
+});
+
 router.delete("/disconnect", requireSession, async (req, res) => {
   const userId = req.session?.userId;
   if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }

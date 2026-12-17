@@ -86,11 +86,92 @@ export function GeminiIcon({ className = "w-8 h-8" }: { className?: string }) {
   );
 }
 
+export function AmazonAdsIcon({ className = "w-8 h-8" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="64" height="64" rx="12" fill="white" stroke="#E5E7EB" strokeWidth="1.5" />
+      {/* Amazon bold 'a' */}
+      <path
+        d="M32.5 15c-6.8 0-11.8 4.2-12.2 10.3h6.6c.3-2.7 2.4-4.5 5.6-4.5 3.3 0 5.4 1.7 5.4 4.5v1.8c-2.4 0-5.6.2-8.8.7-5.9 1-9.5 4.3-9.5 9.1 0 5.1 4.1 8.5 9.7 8.5 4.3 0 7.4-1.8 8.9-4.8l.5 4.1h5.8V26.5c0-7.3-5-11.5-12-11.5zm-.8 24.8c-2.8 0-4.8-1.5-4.8-3.9 0-2.3 2-3.7 5.2-4.2 2.2-.4 4.7-.4 6.2-.5v2.8c-1.3 3.5-3.9 5.8-6.6 5.8z"
+        fill="#111827"
+      />
+      {/* Orange smile arrow */}
+      <path
+        d="M16 48.5c8.5 5.2 22 5.5 31.8-.8.5-.3.8.3.4.7-9 7.4-23.8 6.9-32.6.9-.4-.3-.1-.9.4-.8z"
+        fill="#FF9900"
+      />
+      <path
+        d="M48.8 45.4c-.6.3-1.8 0-2.6-.5-.3-.2-.2-.5.1-.6 1.8-.7 3.9-.3 4.2.1.3.4-.6 2.3-2.2 3.8-.2.2-.5.1-.4-.2.4-.7.9-1.9.9-2.6z"
+        fill="#FF9900"
+      />
+    </svg>
+  );
+}
+
+export function MicrosoftAdsIcon({ className = "w-8 h-8" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="64" height="64" rx="12" fill="white" stroke="#E5E7EB" strokeWidth="1.5" />
+      <g transform="translate(16, 16)">
+        <rect x="0" y="0" width="14" height="14" fill="#F25022" rx="1" />
+        <rect x="18" y="0" width="14" height="14" fill="#7FBA00" rx="1" />
+        <rect x="0" y="18" width="14" height="14" fill="#00A4EF" rx="1" />
+        <rect x="18" y="18" width="14" height="14" fill="#FFB900" rx="1" />
+      </g>
+    </svg>
+  );
+}
+
+export function PinterestAdsIcon({ className = "w-8 h-8" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="64" height="64" rx="12" fill="white" stroke="#E5E7EB" strokeWidth="1.5" />
+      <circle cx="32" cy="32" r="18" fill="#E60023" />
+      <path
+        d="M32 18c-7.7 0-14 6.3-14 14 0 5.9 3.7 11 8.9 13-.1-1.1-.2-2.8 0-4 .2-1.1 1.5-6.4 1.5-6.4s-.4-.8-.4-1.9c0-1.8 1-3.1 2.3-3.1 1.1 0 1.6.8 1.6 1.8 0 1.1-.7 2.8-1.1 4.3-.3 1.3.6 2.3 1.9 2.3 2.3 0 4.1-2.4 4.1-5.9 0-3.1-2.2-5.3-5.4-5.3-3.7 0-5.8 2.8-5.8 5.6 0 1.1.4 2.3 1 3 .1.1.1.2.1.4-.1.4-.3 1.3-.4 1.5-.1.3-.3.4-.6.2-2.1-1-3.4-4-3.4-6.4 0-5.2 3.8-10 10.9-10 5.8 0 10.3 4.1 10.3 9.6 0 5.7-3.6 10.4-8.6 10.4-1.7 0-3.3-.9-3.8-2l-1 4c-.4 1.4-1.3 3.2-2 4.2 1.4.4 2.8.7 4.3.7 7.7 0 14-6.3 14-14 0-7.7-6.3-14-14-14z"
+        fill="white"
+      />
+    </svg>
+  );
+}
+
+export function XAdsIcon({ className = "w-8 h-8" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="64" height="64" rx="12" fill="white" stroke="#E5E7EB" strokeWidth="1.5" />
+      <path
+        d="M39.6 19h4.6l-10 11.5 11.8 15.5h-9.2l-7.2-9.4-8.3 9.4h-4.6l10.7-12.2L21.3 19h9.5l6.5 8.6L39.6 19zm-1.6 24.3h2.5L26.1 21.6h-2.7l14.6 21.7z"
+        fill="#111827"
+      />
+    </svg>
+  );
+}
+
+export function RedditAdsIcon({ className = "w-8 h-8" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="64" height="64" rx="12" fill="white" stroke="#E5E7EB" strokeWidth="1.5" />
+      <circle cx="32" cy="32" r="18" fill="#FF4500" />
+      {/* Snoo face */}
+      <path
+        d="M44.5 30c0-1.4-1.1-2.5-2.5-2.5-.7 0-1.3.3-1.8.8-2.2-1.5-5.2-2.4-8.5-2.5l1.8-8.2 5.7 1.2c0 1.1.9 2 2 2s2-.9 2-2-.9-2-2-2c-.8 0-1.5.5-1.8 1.2l-6.4-1.4c-.3-.1-.6.1-.7.4l-2 9.1c-3.4.1-6.4 1-8.6 2.5-.5-.5-1.1-.8-1.8-.8-1.4 0-2.5 1.1-2.5 2.5 0 1 .6 1.8 1.4 2.2-.1.5-.1 1-.1 1.6 0 4.6 4.9 8.3 11 8.3s11-3.7 11-8.3c0-.5 0-1-.1-1.6.8-.4 1.4-1.2 1.4-2.2zM27 33c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm10 6.5c-1.5 1.5-4.4 1.5-5 1.5s-3.5 0-5-1.5c-.2-.2-.2-.6 0-.8.2-.2.6-.2.8 0 1.1 1.1 3.2 1.3 4.2 1.3s3.1-.2 4.2-1.3c.2-.2.6-.2.8 0 .2.2.2.6 0 .8zm-.5-4.5c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"
+        fill="white"
+      />
+    </svg>
+  );
+}
+
 export const PLATFORM_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   google_ads: GoogleAdsIcon,
   meta_ads: MetaAdsIcon,
   linkedin_ads: LinkedInAdsIcon,
   tiktok_ads: TikTokAdsIcon,
+  amazon_ads: AmazonAdsIcon,
+  microsoft_ads: MicrosoftAdsIcon,
+  chatgpt_ads: ChatGPTIcon,
+  pinterest_ads: PinterestAdsIcon,
+  x_ads: XAdsIcon,
+  reddit_ads: RedditAdsIcon,
 };
 
 export const AI_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {

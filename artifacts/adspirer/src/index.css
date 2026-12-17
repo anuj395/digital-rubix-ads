@@ -134,12 +134,54 @@
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
 }
 
+.dark {
+  --background: 224 71% 4%;
+  --foreground: 213 31% 91%;
+  --border: 216 34% 17%;
+
+  --card: 224 71% 4%;
+  --card-foreground: 213 31% 91%;
+  --card-border: 216 34% 17%;
+
+  --sidebar: 224 71% 4%;
+  --sidebar-foreground: 213 31% 91%;
+  --sidebar-border: 216 34% 17%;
+  --sidebar-primary: 217 91% 60%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 216 34% 17%;
+  --sidebar-accent-foreground: 213 31% 91%;
+  --sidebar-ring: 217 91% 60%;
+
+  --popover: 224 71% 4%;
+  --popover-foreground: 213 31% 91%;
+  --popover-border: 216 34% 17%;
+
+  --primary: 217 91% 60%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 216 34% 17%;
+  --secondary-foreground: 213 31% 91%;
+
+  --muted: 216 34% 17%;
+  --muted-foreground: 215 20% 65%;
+
+  --accent: 216 34% 17%;
+  --accent-foreground: 213 31% 91%;
+
+  --destructive: 0 63% 31%;
+  --destructive-foreground: 210 40% 98%;
+
+  --input: 216 34% 17%;
+  --ring: 217 91% 60%;
+}
+
 @layer base {
   * {
     @apply border-border;
   }
 
-  html, body {
+  html, body, #root {
+    height: 100%;
     @apply font-sans antialiased bg-background text-foreground;
     overflow-x: hidden;
     -webkit-text-size-adjust: 100%;
@@ -150,5 +192,37 @@
      code blocks keep their own overflow-x-auto behaviour. */
   p, h1, h2, h3, h4, h5, h6, li, dt, dd, blockquote {
     overflow-wrap: anywhere;
+  }
+
+  /* Sleek modern custom scrollbar matching Leads Rubix & Linear */
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(156, 163, 175, 0.3);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(156, 163, 175, 0.5);
+  }
+
+  .dark ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(156, 163, 175, 0.3) transparent;
   }
 }

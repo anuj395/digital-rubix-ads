@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -27,11 +27,13 @@ const TABS = ["Overview", "Users", "Payments", "Payment Settings", "Integrations
 type Tab = typeof TABS[number];
 
 const PLATFORM_ICONS: Record<string, string> = {
-  google_ads: "🟡", meta_ads: "🔵", linkedin_ads: "🔷", tiktok_ads: "⬛", utilities: "🔧",
+  google_ads: "🟡", meta_ads: "🔵", linkedin_ads: "🔷", tiktok_ads: "⬛",
+  amazon_ads: "🛒", chatgpt_ads: "🟢", microsoft_ads: "🪟", utilities: "🔧",
 };
 const PLATFORM_LABELS: Record<string, string> = {
   google_ads: "Google Ads", meta_ads: "Meta Ads", linkedin_ads: "LinkedIn Ads",
-  tiktok_ads: "TikTok Ads", utilities: "Utilities",
+  tiktok_ads: "TikTok Ads", amazon_ads: "Amazon Ads", chatgpt_ads: "ChatGPT Ads",
+  microsoft_ads: "Microsoft Ads", utilities: "Utilities",
 };
 const PLAN_COLORS: Record<string, string> = {
   free: "bg-slate-500/20 text-slate-400",
@@ -57,16 +59,16 @@ function apiFetch(path: string, opts?: RequestInit) {
 
 function KpiCard({ icon: Icon, label, value, sub, color }: { icon: any; label: string; value: string | number; sub?: string; color?: string }) {
   return (
-    <Card>
-      <CardContent className="pt-4 pb-4">
+    <Card className="rounded-2xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xs hover:shadow-xs transition-shadow">
+      <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="text-2xl font-bold mt-1">{value}</p>
-            {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{label}</p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight mt-1.5">{value}</p>
+            {sub && <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">{sub}</p>}
           </div>
-          <div className={cn("p-2 rounded-lg", color ?? "bg-primary/10")}>
-            <Icon className="w-4 h-4 text-primary" />
+          <div className={cn("p-2.5 rounded-xl shrink-0 shadow-2xs", color ?? "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400")}>
+            <Icon className="w-5 h-5" />
           </div>
         </div>
       </CardContent>
@@ -87,15 +89,15 @@ function ApiHealthWidget() {
   if (health.length === 0) return null;
 
   const statusColor = (status: string) => {
-    if (status === "healthy") return "text-green-600 bg-green-50 border-green-200";
-    if (status === "degraded") return "text-red-600 bg-red-50 border-red-200";
-    return "text-muted-foreground bg-muted/50 border-border";
+    if (status === "healthy") return "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/60 dark:border-emerald-800";
+    if (status === "degraded") return "text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border-rose-200/60 dark:border-rose-800";
+    return "text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700";
   };
 
   const statusDot = (status: string) => {
-    if (status === "healthy") return "bg-green-500";
-    if (status === "degraded") return "bg-red-500";
-    return "bg-gray-400";
+    if (status === "healthy") return "bg-emerald-500";
+    if (status === "degraded") return "bg-rose-500";
+    return "bg-zinc-400 dark:bg-zinc-600";
   };
 
   return (
@@ -716,10 +718,10 @@ function PaymentSettingsTab() {
           )}
           <div className="border-t pt-4">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Welcome Email Template Preview</p>
-            <div className="border rounded-lg p-4 bg-muted/30 text-sm space-y-2">
-              <p className="font-bold">Welcome to Digital Rubix Ads Campaigns! 🚀</p>
-              <p className="text-muted-foreground">Your account is ready. Connect your ad platforms (Google Ads, Meta, LinkedIn, TikTok) and start managing campaigns with Claude, ChatGPT, or any AI assistant.</p>
-              <p className="text-muted-foreground">Get started at: <span className="text-blue-600">your-domain.com/dashboard</span></p>
+            <div className="border rounded-xl p-4 bg-muted/30 text-sm space-y-2">
+              <p className="font-bold text-foreground">Welcome to Digital Rubix Ads Suite! 🚀</p>
+              <p className="text-muted-foreground text-xs leading-relaxed">Your account is ready. Connect your ad platforms (Google Ads, Meta, LinkedIn, TikTok, Amazon, ChatGPT, Microsoft) and start managing campaigns with Claude, Cursor, ChatGPT, Windsurf, or any AI assistant.</p>
+              <p className="text-muted-foreground text-xs">Get started at: <span className="text-blue-600 font-medium">your-domain.com/dashboard</span></p>
               <p className="text-xs text-muted-foreground border-t pt-2 mt-2">Free plan: {pricing.free?.calls ?? 15} tool calls/month. Upgrade anytime for more.</p>
             </div>
           </div>
@@ -974,6 +976,9 @@ function ToolCallsTab() {
             <SelectItem value="meta_ads">Meta Ads</SelectItem>
             <SelectItem value="linkedin_ads">LinkedIn Ads</SelectItem>
             <SelectItem value="tiktok_ads">TikTok Ads</SelectItem>
+            <SelectItem value="amazon_ads">Amazon Ads</SelectItem>
+            <SelectItem value="chatgpt_ads">ChatGPT Ads</SelectItem>
+            <SelectItem value="microsoft_ads">Microsoft Ads</SelectItem>
           </SelectContent>
         </Select>
         <Select value={status} onValueChange={(v) => { setStatus(v); setOffset(0); }}>
@@ -1227,7 +1232,7 @@ function IntegrationCard({
   callbackUrls, webhookUrl, note, extraSteps, consoleUrl, sharedNote,
 }: IntegrationCardProps) {
   return (
-    <Card className={cn("border", configured ? "border-green-200 bg-green-50/20" : "border-gray-200")}>
+    <Card className={cn("border rounded-2xl shadow-2xs", configured ? "border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/20 dark:bg-emerald-950/20" : "border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900")}>
       <CardContent className="pt-4 pb-4 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -1346,11 +1351,11 @@ function IntegrationsTab() {
       {/* ── App URL ── */}
       <div>
         <div className="flex items-center gap-2 mb-1">
-          <Globe className="w-4 h-4 text-gray-500" />
-          <h2 className="text-base font-semibold">App Configuration</h2>
+          <Globe className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">App Configuration</h2>
         </div>
         <p className="text-sm text-muted-foreground mb-4">Set your public URL first — it's used to generate correct OAuth callback URLs for all platforms.</p>
-        <Card className="border border-gray-200 max-w-xl">
+        <Card className="border border-zinc-200/80 dark:border-zinc-800 rounded-2xl bg-white dark:bg-zinc-900 shadow-2xs max-w-xl">
           <CardContent className="pt-4 pb-4 space-y-3">
             <CredentialField
               envKey="PUBLIC_URL"
@@ -1577,6 +1582,9 @@ function CampaignLogTab() {
             <SelectItem value="meta_ads">Meta Ads</SelectItem>
             <SelectItem value="linkedin_ads">LinkedIn Ads</SelectItem>
             <SelectItem value="tiktok_ads">TikTok Ads</SelectItem>
+            <SelectItem value="amazon_ads">Amazon Ads</SelectItem>
+            <SelectItem value="chatgpt_ads">ChatGPT Ads</SelectItem>
+            <SelectItem value="microsoft_ads">Microsoft Ads</SelectItem>
           </SelectContent>
         </Select>
         <span className="text-xs text-muted-foreground">{data?.total ?? 0} campaign drafts</span>
@@ -1608,7 +1616,7 @@ function CampaignLogTab() {
                   </td>
                   <td className="px-4 py-2.5 text-xs text-muted-foreground">{c.userEmail ?? c.userId}</td>
                   <td className="px-4 py-2.5">
-                    <Badge className={cn("text-[10px]", c.status === "published" ? "bg-green-500/20 text-green-600" : c.status === "error" ? "bg-red-500/20 text-red-600" : "bg-amber-500/20 text-amber-600")}>
+                    <Badge className={cn("text-[10px]", (c.status === "live" || c.status === "published") ? "bg-green-500/20 text-green-600" : (c.status === "failed" || c.status === "error") ? "bg-red-500/20 text-red-600" : "bg-amber-500/20 text-amber-600")}>
                       {c.status}
                     </Badge>
                   </td>
@@ -1999,16 +2007,34 @@ const TAB_TO_URL: Record<string, string> = {
 
 export default function AdminPage() {
   const getInitialTab = (): Tab => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
     return TAB_FROM_URL[params.get("tab") ?? ""] ?? "Overview";
   };
   const [activeTab, setActiveTab] = useState<Tab>(getInitialTab);
+
+  // Sync active tab with URL search parameter in real-time
+  useEffect(() => {
+    const handleUrlChange = () => {
+      const params = new URLSearchParams(window.location.search);
+      const tab = TAB_FROM_URL[params.get("tab") ?? ""] ?? "Overview";
+      setActiveTab(tab);
+    };
+    window.addEventListener("popstate", handleUrlChange);
+    window.addEventListener("locationchange", handleUrlChange);
+    handleUrlChange();
+    return () => {
+      window.removeEventListener("popstate", handleUrlChange);
+      window.removeEventListener("locationchange", handleUrlChange);
+    };
+  }, []);
 
   const switchTab = (tab: Tab) => {
     setActiveTab(tab);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", TAB_TO_URL[tab]);
-    window.history.replaceState({}, "", url.toString());
+    window.history.pushState({}, "", url.toString());
+    window.dispatchEvent(new Event("locationchange"));
+    window.dispatchEvent(new Event("popstate"));
   };
 
   const { data: checkData, isLoading: checkLoading } = useQuery({
@@ -2031,31 +2057,42 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="w-full space-y-6 pb-20 min-w-0">
+      {/* Super Admin Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-5">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold">Admin Panel</h1>
-          <p className="text-muted-foreground text-sm mt-1">Full platform management for Digital Rubix</p>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+              Digital Rubix Ads Administration Console
+            </h1>
+            <Badge className="bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-200 dark:border-rose-900 font-semibold px-2.5 py-0.5 rounded-full text-[11px] shrink-0">
+              Super Admin
+            </Badge>
+          </div>
+          <p className="text-muted-foreground text-xs sm:text-sm mt-1">
+            Super Admin Hub: 12 operational subsystems, live MCP server telemetry, and multi-network ad platform controls.
+          </p>
         </div>
-        <Badge className="bg-red-500/20 text-red-400 border-red-500/30 text-xs px-3 py-1 self-start sm:self-auto">Super Admin</Badge>
       </div>
 
-      <div className="flex gap-0.5 border-b overflow-x-auto">
+      {/* Segmented 12-Tab Navigation Bar */}
+      <div className="flex items-center gap-1.5 p-1.5 bg-zinc-100/90 dark:bg-zinc-800/60 rounded-2xl overflow-x-auto scrollbar-none border border-zinc-200/80 dark:border-zinc-800">
         {TABS.map((tab) => {
           const Icon = TAB_ICONS[tab];
+          const isActive = activeTab === tab;
           return (
             <button
               key={tab}
               onClick={() => switchTab(tab)}
               className={cn(
-                "px-3 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5",
-                activeTab === tab
-                  ? "border-blue-600 text-blue-600"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                "px-3.5 py-2 text-xs font-semibold rounded-xl transition-all whitespace-nowrap flex items-center gap-2 shrink-0",
+                isActive
+                  ? "bg-white dark:bg-zinc-900 text-blue-600 dark:text-blue-400 shadow-xs border border-zinc-200/60 dark:border-zinc-700/60"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-white/50 dark:hover:bg-zinc-800/40"
               )}
             >
-              {Icon && <Icon className="w-3.5 h-3.5" />}
-              {tab}
+              {Icon && <Icon className={cn("w-3.5 h-3.5", isActive ? "text-blue-600 dark:text-blue-400" : "text-zinc-400 dark:text-zinc-500")} />}
+              <span>{tab}</span>
             </button>
           );
         })}

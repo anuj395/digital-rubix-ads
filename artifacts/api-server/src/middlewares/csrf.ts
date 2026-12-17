@@ -4,12 +4,12 @@ import { logger } from "../lib/logger.js";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 const EXEMPT_PREFIXES = [
-  "/api/payments/webhook",
-  "/api/auth/social/",
-  "/api/oauth/google/callback",
-  "/api/oauth/meta/callback",
-  "/api/oauth/linkedin/callback",
-  "/api/oauth/tiktok/callback",
+  "/payments/webhook",
+  "/auth/social/",
+  "/oauth/google/callback",
+  "/oauth/meta/callback",
+  "/oauth/linkedin/callback",
+  "/oauth/tiktok/callback",
 ];
 
 function getAllowedOrigins(): string[] {
@@ -24,19 +24,29 @@ function getAllowedOrigins(): string[] {
   ];
 }
 
+function parseOrigin(headerValue: string | undefined): string | null {
+  if (!headerValue) return null;
+  try {
+    return new URL(headerValue).origin;
+  } catch {
+    return "__invalid__";
+  }
+}
+
 export const csrfOriginCheck: RequestHandler = (req, res, next) => {
   if (SAFE_METHODS.has(req.method)) {
     next();
     return;
   }
-  if (EXEMPT_PREFIXES.some((p) => req.path.startsWith(p))) {
+  const normalizedPath = req.path.startsWith("/api/") ? req.path.slice(4) : req.path;
+  if (EXEMPT_PREFIXES.some((p) => normalizedPath.startsWith(p))) {
     next();
     return;
   }
 
   const origin = req.headers.origin;
   const referer = req.headers.referer;
-  const source = origin ?? (referer ? new URL(referer).origin : null);
+  const source = origin ?? parseOrigin(referer);
 
   if (!source) {
     next();
@@ -50,7 +60,7 @@ export const csrfOriginCheck: RequestHandler = (req, res, next) => {
   }
 
   const allowed = getAllowedOrigins();
-  if (!allowed.includes(source)) {
+  if (source === "__invalid__" || !allowed.includes(source)) {
     logger.warn({ origin, referer, path: req.path, method: req.method }, "CSRF: rejected request from unrecognised origin");
     res.status(403).json({ error: "Forbidden — origin not allowed" });
     return;

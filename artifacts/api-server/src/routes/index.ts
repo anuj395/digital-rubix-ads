@@ -11,6 +11,9 @@ import googleOAuthRouter from "./oauth/google.js";
 import metaOAuthRouter from "./oauth/meta.js";
 import linkedinOAuthRouter from "./oauth/linkedin.js";
 import tiktokOAuthRouter from "./oauth/tiktok.js";
+import amazonOAuthRouter from "./oauth/amazon.js";
+import microsoftOAuthRouter from "./oauth/microsoft.js";
+import chatgptOAuthRouter from "./oauth/chatgpt.js";
 
 const router = Router();
 
@@ -26,5 +29,8 @@ router.use("/oauth/google", googleOAuthRouter);
 router.use("/oauth/meta", metaOAuthRouter);
 router.use("/oauth/linkedin", linkedinOAuthRouter);
 router.use("/oauth/tiktok", tiktokOAuthRouter);
+router.use("/oauth/amazon", amazonOAuthRouter);
+router.use("/oauth/microsoft", microsoftOAuthRouter);
+router.use("/oauth/chatgpt", chatgptOAuthRouter);
 
 export default router;

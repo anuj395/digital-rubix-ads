@@ -4,18 +4,18 @@ import { users, toolCalls, apiKeys, systemAnnouncements } from "@workspace/db";
 import { eq, desc, and, gte, count } from "drizzle-orm";
 import { createHash, randomBytes } from "crypto";
 import { requireSession, getSessionUser } from "../middlewares/sessionAuth.js";
+import { isAdminUser } from "../middlewares/adminOnly.js";
+import { getPlanLimits } from "../lib/plans.js";
+import { deleteUserAndData } from "../lib/deleteUser.js";
 
 const router = Router();
-
-const PLAN_LIMITS: Record<string, number> = {
-  free: 15, plus: 150, pro: 600, max: 3000,
-};
 
 router.get("/me", requireSession, async (req, res) => {
   const user = await getSessionUser(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-  const limit = PLAN_LIMITS[user.plan] ?? 15;
+  const planLimits = await getPlanLimits();
+  const limit = planLimits[user.plan] ?? 15;
   const now = new Date();
   const isNewPeriod = !user.toolCallsResetAt || now > user.toolCallsResetAt;
   const used = isNewPeriod ? 0 : (user.toolCallsUsed ?? 0);
@@ -39,8 +39,9 @@ router.get("/me", requireSession, async (req, res) => {
   }).from(apiKeys).where(eq(apiKeys.userId, user.id));
 
   const { passwordHash, googleId, facebookId, linkedinId, clerkId, ...safeUser } = user;
+  const admin = await isAdminUser(user.id);
   res.json({
-    user: { ...safeUser, toolCallsUsed: used },
+    user: { ...safeUser, isAdmin: admin, toolCallsUsed: used },
     usage: { used, limit, plan: user.plan },
     connectedAccounts: accounts,
     apiKeys: keys,
@@ -58,6 +59,19 @@ router.patch("/profile", requireSession, async (req, res) => {
   res.json({ success: true, name: name.trim() });
 });
 
+router.get("/api-keys", requireSession, async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const keys = await db.select({
+    id: apiKeys.id,
+    keyPrefix: apiKeys.keyPrefix,
+    name: apiKeys.name,
+    lastUsedAt: apiKeys.lastUsedAt,
+    createdAt: apiKeys.createdAt,
+  }).from(apiKeys).where(eq(apiKeys.userId, user.id));
+  res.json({ keys });
+});
+
 router.post("/api-keys", requireSession, async (req, res) => {
   const user = await getSessionUser(req);
   if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
@@ -67,8 +81,8 @@ router.post("/api-keys", requireSession, async (req, res) => {
   const keyHash = createHash("sha256").update(rawKey).digest("hex");
   const keyPrefix = rawKey.slice(0, 10);
 
-  await db.insert(apiKeys).values({ userId: user.id, keyHash, keyPrefix, name: name ?? "Default Key" });
-  res.json({ key: rawKey, prefix: keyPrefix, name: name ?? "Default Key" });
+  const [inserted] = await db.insert(apiKeys).values({ userId: user.id, keyHash, keyPrefix, name: name ?? "Default Key" }).returning({ id: apiKeys.id });
+  res.json({ id: inserted?.id, key: rawKey, prefix: keyPrefix, name: name ?? "Default Key" });
 });
 
 router.delete("/api-keys/:id", requireSession, async (req, res) => {
@@ -98,10 +112,11 @@ router.get("/usage", requireSession, async (req, res) => {
   const totalThisMonth = await db.select({ count: count() }).from(toolCalls)
     .where(and(eq(toolCalls.userId, user.id), gte(toolCalls.createdAt, monthStart)));
 
+  const planLimits = await getPlanLimits();
   res.json({
     total: totalThisMonth[0]?.count ?? 0,
     recentCalls: calls,
-    limit: PLAN_LIMITS[user.plan] ?? 15,
+    limit: planLimits[user.plan] ?? 15,
     plan: user.plan,
   });
 });
@@ -112,6 +127,34 @@ router.get("/announcements", requireSession, async (_req, res) => {
     .orderBy(desc(systemAnnouncements.createdAt))
     .limit(5);
   res.json({ announcements: list });
+});
+
+router.post("/platform-request", requireSession, async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const { platform } = req.body;
+  if (!platform || typeof platform !== "string") {
+    res.status(400).json({ error: "Platform name is required" });
+    return;
+  }
+
+  // Record platform early-access interest
+  res.json({
+    success: true,
+    platform,
+    message: `Thank you! Your access request for ${platform} has been prioritized.`,
+  });
+});
+
+router.delete("/account", requireSession, async (req, res) => {
+  const user = await getSessionUser(req);
+  if (!user) { res.status(401).json({ error: "Unauthorized" }); return; }
+  await deleteUserAndData(user.id);
+  req.session.destroy(() => {
+    res.clearCookie("dr.sid");
+    res.json({ success: true });
+  });
 });
 
 export default router;

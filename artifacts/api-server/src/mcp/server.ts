@@ -10,8 +10,12 @@ import { registerGoogleAdsTools } from "./tools/google.js";
 import { registerMetaAdsTools } from "./tools/meta.js";
 import { registerLinkedInAdsTools } from "./tools/linkedin.js";
 import { registerTikTokAdsTools } from "./tools/tiktok.js";
+import { registerAmazonAdsTools } from "./tools/amazon.js";
+import { registerMicrosoftAdsTools } from "./tools/microsoft.js";
+import { registerChatGPTAdsTools } from "./tools/chatgpt.js";
 import { registerUtilityTools } from "./tools/utilities.js";
 import { logger } from "../lib/logger.js";
+import { getPlanLimits } from "../lib/plans.js";
 
 export interface AuthContext {
   userId: string;
@@ -19,22 +23,18 @@ export interface AuthContext {
   plan: string;
 }
 
-const PLAN_LIMITS: Record<string, number> = {
-  free: 15,
-  plus: 150,
-  pro: 600,
-  max: 3000,
-};
-
 function platformFromToolName(name: string): string | null {
   if (name.startsWith("google_")) return "google_ads";
   if (name.startsWith("meta_")) return "meta_ads";
   if (name.startsWith("linkedin_")) return "linkedin_ads";
   if (name.startsWith("tiktok_")) return "tiktok_ads";
+  if (name.startsWith("amazon_")) return "amazon_ads";
+  if (name.startsWith("microsoft_")) return "microsoft_ads";
+  if (name.startsWith("chatgpt_")) return "chatgpt_ads";
   return null;
 }
 
-const SYSTEM_PROMPT = `You are an expert digital advertising AI with DIRECT API access to live ad platforms via 235 connected MCP tools (including a Looker Studio link generator). You have full capability to CREATE, EDIT, PAUSE, DELETE, and REPORT on campaigns on Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads — right now, in this conversation.
+const SYSTEM_PROMPT = `You are an expert digital advertising AI with DIRECT API access to live ad platforms via 250+ connected MCP tools (including a Looker Studio link generator). You have full capability to CREATE, EDIT, PAUSE, DELETE, and REPORT on campaigns across Google Ads, Meta Ads, LinkedIn Ads, TikTok Ads, Amazon Ads, Microsoft Ads, and ChatGPT Ads — right now, in this conversation.
 
 CRITICAL — TOOL USAGE IS MANDATORY:
 You are REQUIRED to use the provided MCP tools to execute all advertising tasks. You are NEVER permitted to:
@@ -106,7 +106,8 @@ export async function authenticateMcpRequest(req: Request): Promise<AuthResult> 
 
   if (!user) return { ok: false, status: 401, message: "User not found" };
 
-  const limit = PLAN_LIMITS[user.plan] ?? 15;
+  const planLimits = await getPlanLimits();
+  const limit = planLimits[user.plan] ?? 15;
   const now = new Date();
   const resetAt = user.toolCallsResetAt;
   const isNewPeriod = !resetAt || now > resetAt;
@@ -165,7 +166,8 @@ export interface ToolCatalogEntry { name: string; description: string; platform:
 
 export function createToolCatalog(): Record<string, ToolCatalogEntry[]> {
   const catalog: Record<string, ToolCatalogEntry[]> = {
-    google_ads: [], meta_ads: [], linkedin_ads: [], tiktok_ads: [], utilities: [],
+    google_ads: [], meta_ads: [], linkedin_ads: [], tiktok_ads: [],
+    amazon_ads: [], microsoft_ads: [], chatgpt_ads: [], utilities: [],
   };
 
   // Build a mock server that just captures registrations — no DB or API calls.
@@ -181,6 +183,9 @@ export function createToolCatalog(): Record<string, ToolCatalogEntry[]> {
   registerMetaAdsTools(mockServer as unknown as McpServer, dummyAuth);
   registerLinkedInAdsTools(mockServer as unknown as McpServer, dummyAuth);
   registerTikTokAdsTools(mockServer as unknown as McpServer, dummyAuth);
+  registerAmazonAdsTools(mockServer as unknown as McpServer, dummyAuth);
+  registerMicrosoftAdsTools(mockServer as unknown as McpServer, dummyAuth);
+  registerChatGPTAdsTools(mockServer as unknown as McpServer, dummyAuth);
   registerUtilityTools(mockServer as unknown as McpServer, dummyAuth);
 
   return catalog;
@@ -255,6 +260,9 @@ export async function createMcpServerForSession(auth: AuthContext) {
   registerMetaAdsTools(server, auth);
   registerLinkedInAdsTools(server, auth);
   registerTikTokAdsTools(server, auth);
+  registerAmazonAdsTools(server, auth);
+  registerMicrosoftAdsTools(server, auth);
+  registerChatGPTAdsTools(server, auth);
   registerUtilityTools(server, auth);
 
   return server;

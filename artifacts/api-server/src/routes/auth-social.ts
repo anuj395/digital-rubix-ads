@@ -7,6 +7,15 @@ import { randomUUID } from "crypto";
 
 const router = Router();
 
+function verifyAndConsumeSocialState(req: any, received: string | undefined): boolean {
+  const expected = req.session?.socialState;
+  delete req.session?.socialState;
+  if (!expected || !received || expected.length !== received.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ received.charCodeAt(i);
+  return diff === 0;
+}
+
 function getBase() {
   return (process.env.PUBLIC_URL ?? "https://digitalrubix.co").replace(/\/$/, "");
 }
@@ -103,8 +112,9 @@ router.get("/google", (req, res) => {
 });
 
 router.get("/google/callback", async (req, res) => {
-  const { code, error } = req.query as Record<string, string>;
+  const { code, error, state } = req.query as Record<string, string>;
   if (error || !code) { res.redirect("/sign-in?error=google_denied"); return; }
+  if (!verifyAndConsumeSocialState(req, state)) { res.redirect("/sign-in?error=google_failed"); return; }
 
   const { clientId, clientSecret, redirect } = googleCreds();
   try {
@@ -158,8 +168,9 @@ router.get("/facebook", (req, res) => {
 });
 
 router.get("/facebook/callback", async (req, res) => {
-  const { code, error } = req.query as Record<string, string>;
+  const { code, error, state } = req.query as Record<string, string>;
   if (error || !code) { res.redirect("/sign-in?error=facebook_denied"); return; }
+  if (!verifyAndConsumeSocialState(req, state)) { res.redirect("/sign-in?error=facebook_failed"); return; }
 
   const { appId, appSecret, redirect } = facebookCreds();
   try {
@@ -213,8 +224,9 @@ router.get("/linkedin", (req, res) => {
 });
 
 router.get("/linkedin/callback", async (req, res) => {
-  const { code, error } = req.query as Record<string, string>;
+  const { code, error, state } = req.query as Record<string, string>;
   if (error || !code) { res.redirect("/sign-in?error=linkedin_denied"); return; }
+  if (!verifyAndConsumeSocialState(req, state)) { res.redirect("/sign-in?error=linkedin_failed"); return; }
 
   const { clientId, clientSecret, redirect } = linkedinCreds();
   try {

@@ -1,625 +1,588 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Copy, Check, ExternalLink, BookOpen, Cpu, Download } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Copy, Check, ExternalLink, BookOpen, Cpu, Download, Terminal, Sparkles, CheckCircle2, AlertCircle, ArrowRight, ShieldCheck, KeyRound, Laptop
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const CLAUDE_SKILL = `---
 name: digital-rubix-ads
-description: Manage ad campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server. Use when the user wants to analyze performance, research keywords, create campaigns, optimize budgets, manage audiences, or audit ad accounts.
+description: Autonomous cross-network ads manager for Google Ads, Meta Ads, LinkedIn Ads, TikTok Ads, Amazon Ads, ChatGPT Ads, and Microsoft Ads powered by the Digital Rubix MCP server. Use when the user wants to audit performance, uncover wasted spend, research keywords, build full campaigns, manage budgets, or optimize creatives.
 ---
 
-Manage advertising campaigns across Google Ads, Meta Ads, LinkedIn Ads, and TikTok Ads using the Digital Rubix MCP server (238 tools — Google Ads 88, Meta Ads 44, LinkedIn Ads 50, TikTok Ads 38, Utilities 18 including a Looker Studio link generator. Covers Google Search/PMax/Display/Demand Gen/YouTube with full extension automation (sitelinks, callouts, call, message, structured snippets, device bids), Meta image/video/carousel/lead-gen, LinkedIn sponsored content with campaign groups, and TikTok in-feed/analytics/audience insights. Includes monitoring alerts, scheduled briefs, industry benchmarks, wasted spend analysis, creative fatigue detection, anomaly detection, and user-defined custom skills across all 4 platforms).
+Manage advertising campaigns across 7 networks (Google Ads, Meta Ads, LinkedIn Ads, TikTok Ads, Amazon Ads, ChatGPT Ads, and Microsoft Ads) using the Digital Rubix MCP server (253 production tools — Google Ads 88, Meta Ads 44, LinkedIn Ads 50, TikTok Ads 38, Amazon Ads 7, Microsoft Ads 4, ChatGPT Ads 3, Platform Utilities 19). Covers Google Search/PMax/Display/Demand Gen/YouTube, Meta Reels/Feed/Story/Lead-Gen, LinkedIn Sponsored Content & InMail, TikTok In-Feed & Spark Ads, Amazon Sponsored Products & Brands with ACOS optimization, Microsoft Bing search with LinkedIn targeting, and ChatGPT conversational placements.
 
-## When to Use This Skill
+## Required Workflow Rules
 
-Activate when the user:
-- Asks about ad campaign performance ("How are my Google Ads doing?")
-- Wants to research keywords ("Find keywords for my SaaS product")
-- Needs to create campaigns ("Launch a Google Search campaign for...")
-- Wants budget optimization ("Where am I wasting ad spend?")
-- Mentions advertising platforms (Google Ads, Meta, LinkedIn, TikTok)
-- Asks about ad accounts or connections ("Which ad platforms are connected?")
-- Wants to update targeting, bids, keywords, or creatives
+Follow these steps systematically:
 
-## Required Workflow
-
-**Follow these steps in order. Do not skip steps.**
-
-### Step 1: Check Connected Platforms
-Always start here before any ad operation:
+### Step 1: Health & Account Verification
+Always start by checking connection status:
 - Call \`get_connections_status\`
-- Returns connected platforms, connection health, and account names
-- If the target platform is not connected, direct the user to https://digitalrubix.co/connections
+- Returns connected ad accounts, tokens health, and native currencies
+- Call \`list_user_skills\` to load the user's custom brand rules, geo bounds, and bidding preferences.
 
-### Step 2: Save Business Context (First Session)
-If no business profile exists:
-- Call \`get_business_profile\` — if no profile saved, call \`save_business_profile\`
+### Step 2: Understand Business Context
+If no profile is stored:
+- Call \`get_business_profile\` — if empty, prompt user or call \`save_business_profile\`
 - Params: businessName, industry, targetAudience, defaultCurrency, defaultLocation, brandVoice
-- Once saved, use this context for all campaign creation without re-asking
 
-### Step 3: Identify the Task
+### Step 3: Performance & Wasted Spend Analysis
+- Google Ads: \`google_get_performance\`, \`google_analyze_wasted_spend\`, \`google_analyze_search_terms\`
+- Meta Ads: \`meta_get_insights\`, \`meta_analyze_wasted_spend\`, \`meta_detect_creative_fatigue\`
+- LinkedIn Ads: \`linkedin_get_analytics\`, \`linkedin_analyze_wasted_spend\`
+- TikTok Ads: \`tiktok_get_reports\`, \`tiktok_analyze_wasted_spend\`
+- Amazon Ads: \`amazon_get_performance\`, \`amazon_analyze_acos\`
+- Microsoft Ads: \`microsoft_get_performance\`
+- ChatGPT Ads: \`chatgpt_get_campaign_status\`
 
-| User goal | Workflow | Key tools |
-|-----------|----------|-----------|
-| View campaign metrics | Performance Analysis | \`google_get_performance\`, \`meta_get_insights\`, \`linkedin_get_analytics\`, \`tiktok_get_reports\` |
-| Cross-platform overview | Cross-Platform Dashboard | All performance tools + waste analysis tools |
-| Find keywords | Keyword Research | \`google_keyword_suggestions\`, \`google_analyze_search_terms\` |
-| Create a campaign | Campaign Creation | Campaign Research first, then platform-specific flow |
-| Reduce wasted spend | Budget Optimization | \`google_analyze_wasted_spend\`, \`meta_analyze_wasted_spend\` |
-| Switch accounts | Account Management | \`google_switch_account\`, \`google_list_accounts\` |
-| Check ad fatigue | Creative Management | \`meta_detect_creative_fatigue\`, \`linkedin_analyze_creative_performance\` |
-| Manage keywords | Keyword Management | \`google_add_keywords\`, \`google_remove_keywords\`, \`google_update_keyword\`, \`google_add_negative_keywords\` |
-| Add extensions | Ad Extensions | \`google_add_sitelinks\`, \`google_add_callout_extensions\` |
-| Change bidding strategy | Bidding | \`google_update_bid_strategy\` |
-| Placement analysis | Meta Optimization | \`meta_optimize_placements\` |
-| Check quota | Usage | \`get_usage_status\` |
+### Step 4: Campaign Creation Safeguards
+1. Never create a campaign without user confirmation of: Daily Budget, Target Locations, Objective, and Landing Page.
+2. Always check currency first with platform info tools (e.g. INR for Indian accounts, USD for global).
+3. Default bidding strategy: MAXIMIZE_CLICKS for new accounts without 30+ conversions; TARGET_CPA or MAXIMIZE_CONVERSIONS only with proven historical conversion data.
+`;
 
-### Step 4: Execute Tools
-Always read first (performance, status), then act (create, optimize). Never create a campaign without first checking existing structure.
+interface ClientConfig {
+  id: string;
+  name: string;
+  category: "chat" | "editor" | "cli";
+  icon: string;
+  transport: string;
+  note?: string;
+  steps: Array<{ title: string; desc: string }>;
+  configSnippet?: (url: string, key: string, os: "mac" | "win" | "linux") => string;
+}
 
-### Step 5: Summarize and Recommend
-Present results in tables. Highlight top performers and underperformers. Propose 2–3 actionable next steps.
-
----
-
-## Performance Analysis
-
-- **Google Ads:** \`google_get_performance\` — params: lookbackDays (7/14/30/90, default 30), optional customerId
-- **Meta Ads:** \`meta_get_insights\` — params: accountId, lookbackDays, optional campaignId (always call \`meta_get_account_info\` first to confirm currency)
-- **LinkedIn Ads:** \`linkedin_get_analytics\` — params: accountId, startDate, endDate
-- **TikTok Ads:** \`tiktok_get_reports\` — params: advertiserId, lookbackDays
-
-Default to 30-day lookback. Present metrics ordered by spend descending.
-
----
-
-## Cross-Platform Performance Dashboard
-
-When the user asks for overall performance or cross-platform comparison:
-
-1. Call \`get_connections_status\` to identify active platforms
-2. For each connected platform, pull performance in parallel:
-   - Google: \`google_get_performance\`
-   - Meta: \`meta_get_insights\` (after \`meta_get_account_info\`)
-   - LinkedIn: \`linkedin_get_analytics\`
-   - TikTok: \`tiktok_get_reports\`
-3. Pull waste analysis: \`google_analyze_wasted_spend\`, \`meta_analyze_wasted_spend\`
-4. Present unified scorecard with platform, campaigns, spend, CTR, CPA, ROAS, waste, health (🟢🟡🔴)
-5. Recommend top 3 actions across all platforms
-
----
-
-## Campaign Research (run before ANY new campaign)
-
-1. \`WebFetch\` brand website — extract value props, pricing, CTAs, trust signals
-2. \`WebSearch\` competitive landscape — find top 3 competitors, pricing, positioning
-3. \`WebFetch\` competitor sites — extract their messaging, differentiators
-4. \`google_get_performance\` + \`google_analyze_search_terms\` — pull existing ad intelligence
-5. Present research brief to user before proceeding
-
----
-
-## Keyword Research (Google Ads)
-
-1. \`google_keyword_suggestions\` — params: seedKeywords, language, optional customerId
-2. \`google_analyze_search_terms\` — find proven converting queries from existing campaigns
-3. Group by intent: high (branded, exact service), medium (category), low (informational)
-4. Add zero-conversion queries as negatives: \`google_add_negative_keywords\`
-
----
-
-## Bidding Strategy
-
-Before creating ANY Google Ads campaign, discuss strategy with the user.
-
-| Scenario | Recommended Strategy |
-|----------|---------------------|
-| New advertiser (no conversion data) | MAXIMIZE_CLICKS — build traffic data first |
-| 30+ conversions/month | MAXIMIZE_CONVERSIONS |
-| Known target CPA | TARGET_CPA — set at historical average |
-| E-commerce with ROAS goals | TARGET_ROAS |
-| Brand campaign | MANUAL_CPC |
-
-Change strategy: \`google_update_bid_strategy\` — params: campaignId, biddingStrategy, optional targetCpaMicros/targetRoas
-
-**Never silently pick a bidding strategy. Always explain trade-offs.**
-
----
-
-## Campaign Creation
-
-### Google Ads Search:
-1. Campaign Research
-2. \`google_keyword_suggestions\` — keyword research
-3. Discuss bidding strategy with user
-4. \`google_create_search_campaign\` → \`google_create_ad_group\` → \`google_add_keywords\` → \`google_create_rsa\`
-5. Extensions: \`google_add_sitelinks\` (8+) + \`google_add_callout_extensions\` (6+)
-6. \`google_list_campaign_extensions\` — verify extensions
-7. \`google_get_campaign_structure\` — post-create verification
-
-### Google Ads Performance Max:
-1. Campaign Research → \`google_upload_asset\` (images, logos)
-2. \`google_create_pmax_campaign\`
-3. \`google_add_pmax_search_themes\` (10+ relevant themes)
-4. \`google_search_audiences\` → \`google_create_audience\` (audience signals)
-5. Add extensions
-
-### Google Ads Demand Gen:
-1. \`google_upload_asset\` — landscape (1.91:1) or square images + logo
-2. \`google_search_audiences\` — in-market and affinity audiences
-3. \`google_create_demandgen_campaign\` — params: campaignName, dailyBudgetMicros, optional targetCpaMicros
-4. Runs on YouTube In-Feed, Gmail, Discover. Minimum $20/day recommended.
-
-### Meta Ads:
-1. **\`meta_get_account_info\` FIRST** — confirms currency (critical: Indian accounts use INR/paise)
-2. Campaign Research
-3. \`meta_search_targeting\` — interests, behaviors, demographics
-4. \`meta_create_campaign\` → \`meta_create_ad_set\` → \`meta_create_ad_creative\` → \`meta_create_ad\`
-5. For lead gen: \`meta_list_lead_forms\` to get form IDs
-
-### LinkedIn Ads:
-1. \`linkedin_get_organizations\` — get company pages
-2. \`linkedin_list_campaign_groups\` — check existing groups
-3. \`linkedin_search_targeting\` — job titles, industries, seniority, skills
-4. \`linkedin_create_campaign\` → \`linkedin_create_creative\`
-
-### TikTok Ads:
-1. \`tiktok_search_location\` — find geo targets
-2. \`tiktok_create_campaign\` → \`tiktok_create_ad_group\` → \`tiktok_upload_asset\` → \`tiktok_create_ad\`
-
----
-
-## Ad Extensions (Google Ads)
-
-Always add after creating a Google Ads campaign.
-
-### Sitelinks (\`google_add_sitelinks\`):
-1. \`WebFetch\` user's homepage — extract navigation links
-2. Build list: Homepage, Pricing, About, Contact, Product pages, Blog, FAQ, Free Trial
-3. Validate each URL (no 404s)
-4. linkText max 25 chars, finalUrl, optional description1/description2 (35 chars each)
-5. Target 8+ sitelinks
-
-### Callouts (\`google_add_callout_extensions\`):
-1. Extract value props from website
-2. Examples: "Free 14-Day Trial", "24/7 Support", "No Setup Fees", "Cancel Anytime"
-3. Max 25 chars each, no punctuation, no URLs
-4. Target 6+ callouts
-
----
-
-## Budget Optimization
-
-### Google Wasted Spend:
-1. \`google_analyze_wasted_spend\` — keywords spending with zero conversions
-2. "Pause" keywords: \`google_update_keyword\` with status PAUSED
-3. Irrelevant queries: \`google_add_negative_keywords\` as PHRASE match
-
-### Meta Wasted Spend:
-1. \`meta_analyze_wasted_spend\` — ad sets with high spend, zero conversions
-2. \`meta_optimize_placements\` — identify worst placements (disable Audience Network if CTR < 0.3%)
-
-### Creative Fatigue (Meta):
-1. \`meta_detect_creative_fatigue\` — frequency vs CTR analysis
-2. 🔴 HIGH FATIGUE (freq > 3, CTR declining): refresh creative immediately
-3. \`meta_duplicate\` to clone winning ad set with new creative
-
----
-
-## Tool Reference
-
-### Google Ads (88 tools)
-Account: \`google_list_accounts\`, \`google_switch_account\`
-Campaigns: \`google_list_campaigns\`, \`google_get_performance\`, \`google_pause_campaign\`, \`google_enable_campaign\`, \`google_update_budget\`, \`google_update_campaign\`, \`google_duplicate_campaign\`
-Ad Groups: \`google_list_ad_groups\`, \`google_create_ad_group\`, \`google_update_ad_group\`
-Keywords: \`google_list_keywords\`, \`google_add_keywords\`, \`google_remove_keywords\`, \`google_update_keyword\`, \`google_add_negative_keywords\`, \`google_keyword_suggestions\`
-Ads: \`google_list_ads\`, \`google_create_rsa\`, \`google_suggest_ad_content\`
-Targeting: \`google_set_location_targeting\`, \`google_set_device_bids\`, \`google_search_audiences\`, \`google_create_audience\`
-Creation: \`google_create_search_campaign\`, \`google_create_display_campaign\`, \`google_create_pmax_campaign\`, \`google_create_demandgen_campaign\`, \`google_create_youtube_campaign\`
-Assets: \`google_upload_asset\`
-Analysis: \`google_analyze_wasted_spend\`, \`google_analyze_search_terms\`, \`google_get_campaign_structure\`, \`google_update_bid_strategy\`
-Extensions: \`google_add_sitelinks\`, \`google_add_callout_extensions\`, \`google_add_call_extension\`, \`google_add_message_extension\`, \`google_add_structured_snippets\`, \`google_list_campaign_extensions\`
-PMax: \`google_add_pmax_search_themes\`, \`google_get_pmax_search_themes\`, \`google_remove_pmax_search_themes\`, \`google_add_pmax_audience_signal\`
-
-### Meta Ads (44 tools)
-Account: \`meta_get_account_info\` (call first — confirms currency)
-Campaigns: \`meta_list_campaigns\`, \`meta_get_insights\`, \`meta_pause_campaign\`, \`meta_enable_campaign\`, \`meta_create_campaign\`, \`meta_update_campaign\`, \`meta_duplicate\`
-Ad Sets: \`meta_list_ad_sets\`, \`meta_create_ad_set\`, \`meta_update_ad_set\`
-Ads: \`meta_list_ads\`, \`meta_create_ad_creative\`, \`meta_create_ad\`, \`meta_update_ad\`, \`meta_upload_asset\`
-Targeting: \`meta_search_targeting\`, \`meta_list_audiences\`, \`meta_create_custom_audience\`, \`meta_list_pixels\`, \`meta_list_instagram_accounts\`
-Lead Forms: \`meta_list_lead_forms\`
-Analysis: \`meta_analyze_wasted_spend\`, \`meta_detect_creative_fatigue\`, \`meta_optimize_placements\`, \`meta_get_audience_insights\`
-
-### LinkedIn Ads (50 tools)
-Campaigns: \`linkedin_list_campaigns\`, \`linkedin_get_analytics\`, \`linkedin_pause_campaign\`, \`linkedin_enable_campaign\`, \`linkedin_update_campaign\`, \`linkedin_create_campaign\`, \`linkedin_clone_campaign\`
-Groups: \`linkedin_list_campaign_groups\`
-Creatives: \`linkedin_list_creatives\`, \`linkedin_create_creative\`, \`linkedin_upload_asset\`
-Targeting: \`linkedin_search_targeting\`, \`linkedin_set_targeting\`
-Lead Forms: \`linkedin_create_lead_form\`
-Org: \`linkedin_get_organizations\`
-Insights: \`linkedin_list_conversions\`, \`linkedin_get_audience_insights\`, \`linkedin_analyze_creative_performance\`
-Analysis: \`linkedin_enable_campaign\`, \`linkedin_analyze_wasted_spend\`, \`linkedin_detect_creative_fatigue\`
-
-### TikTok Ads (38 tools)
-Campaigns: \`tiktok_list_campaigns\`, \`tiktok_get_reports\`, \`tiktok_pause_campaign\`, \`tiktok_enable_campaign\`, \`tiktok_update_campaign\`, \`tiktok_create_campaign\`
-Ad Groups: \`tiktok_list_ad_groups\`, \`tiktok_create_ad_group\`
-Ads: \`tiktok_create_ad\`, \`tiktok_get_ad_performance\`
-Assets: \`tiktok_upload_asset\`
-Targeting: \`tiktok_search_location\`
-Analytics: \`tiktok_analyze_wasted_spend\`, \`tiktok_detect_creative_fatigue\`, \`tiktok_get_audience_insights\`, \`tiktok_analyze_geo_performance\`, \`tiktok_explain_anomaly\`, \`tiktok_optimize_budget\`
-
-### Account & Utility (17 tools)
-Core: \`echo_test\`, \`get_connections_status\`, \`get_usage_status\`, \`get_business_profile\`, \`save_business_profile\`, \`generate_report_now\`
-Benchmarks: \`get_benchmark_context\`, \`audit_conversion_tracking\`
-Monitoring: \`create_monitor\`, \`list_monitors\`, \`delete_monitor\`
-Scheduling: \`schedule_brief\`, \`list_scheduled_tasks\`, \`manage_scheduled_task\`
-Skills: \`list_user_skills\`, \`save_user_skill\`, \`delete_user_skill\`
-
----
-
-## Troubleshooting
-
-### Nothing Works (MCP Not Responding)
-1. Check tool permissions in your AI client — read tools should be "Always allow"
-2. Reconnect Digital Rubix connector:
-   - Claude web: Settings → Integrations → Disconnect → Reconnect
-   - Claude Code: \`claude mcp remove digital-rubix\` → re-add with SSE URL and Bearer token
-   - ChatGPT: Settings → Connectors → remove and re-add
-   - Cursor: MCP settings → remove and re-add
-3. Go to https://digitalrubix.co, log out, log back in, then retry
-
-### One Platform Not Working (Others Work Fine)
-- NOT a connectivity issue — the MCP server is reachable
-- Reconnect just that platform at https://digitalrubix.co/connections
-- OAuth token may have expired
-
-### Other Issues
-- **Wrong account:** \`google_switch_account\` to change active account
-- **Meta currency confusion:** Always call \`meta_get_account_info\` first — Indian accounts use INR (paise)
-- **LinkedIn analytics empty:** Requires minimum campaign spend before analytics available
-- **Quota exhausted:** \`get_usage_status\` to check, upgrade at https://digitalrubix.co/pricing`;
-
-const AI_CLIENTS = [
+const AI_CLIENTS: ClientConfig[] = [
   {
     id: "claude",
-    name: "Claude",
+    name: "Claude.ai",
+    category: "chat",
     icon: "🟠",
-    transport: "SSE",
+    transport: "SSE / OAuth",
+    note: "Claude.ai connects via official OAuth or custom MCP connector. No manual API key needed if using OAuth login.",
     steps: [
-      { title: "Open Claude Integrations", desc: 'Go to Claude.ai → click your profile icon → "Settings" → "Integrations" → click "+ Add custom connector" (BETA).' },
-      { title: "Enter name and URL", desc: 'Name: Digital Rubix — Ads Campaigns\nURL: paste your MCP SSE URL below.\nLeave OAuth Client ID and Secret empty — Claude handles login automatically.' },
-      { title: "Click Add, then Connect", desc: 'Click "Add". Claude will show a "Connect" button next to Digital Rubix. Click it — you\'ll be taken to a Digital Rubix login page.' },
-      { title: "Log in with your Digital Rubix account", desc: 'Sign in with your email and password. You\'ll be redirected back to Claude automatically — no API key needed.' },
-      { title: "Start using it", desc: 'Claude is now connected. Try: "List my Google Ads campaigns" or "Show performance for the last 7 days".' },
+      {
+        title: "Open Claude Integrations",
+        desc: 'Go to Claude.ai → click your profile avatar in the bottom left → "Settings" → "Integrations" → click "+ Add custom connector".',
+      },
+      {
+        title: "Enter Name and MCP Endpoint",
+        desc: "Name: Digital Rubix Ads Suite\nURL: Paste your unique MCP Server SSE URL shown on the left.\nLeave OAuth Client ID and Secret empty — Claude will prompt for seamless web sign-in.",
+      },
+      {
+        title: "Authorize & Connect",
+        desc: 'Click "Add" then click "Connect". You will see a Digital Rubix authorization screen — confirm to link Claude to your 7 ad networks.',
+      },
+      {
+        title: "Start Managing Ads",
+        desc: 'In any Claude chat, try: "Check all my connected ad platforms" or "Audit my Google Ads spend this month for wasted budget".',
+      },
     ],
-    configSnippet: null,
-    note: "Claude uses secure OAuth login — no API key or header setup required. Just enter the URL and log in.",
-  },
-  {
-    id: "claude-code",
-    name: "Claude Code",
-    icon: "🖥️",
-    transport: "SSE",
-    steps: [
-      { title: "Run the install command", desc: "In your terminal, run the command below to add Digital Rubix to Claude Code." },
-      { title: "Verify installation", desc: 'Run `claude mcp list` to confirm "digital-rubix" appears.' },
-      { title: "Start using it", desc: 'In any Claude Code session, ask: "Show me my Meta Ads performance for last week"' },
-    ],
-    configSnippet: (url: string, key: string) => `claude mcp add digital-rubix --transport sse ${url} --header "Authorization: Bearer ${key}"`,
-  },
-  {
-    id: "chatgpt",
-    name: "ChatGPT",
-    icon: "🟢",
-    transport: "SSE",
-    steps: [
-      { title: "Open ChatGPT settings", desc: 'Go to chatgpt.com → Settings → "Connectors" → "Add custom connector"' },
-      { title: "Add your MCP URL", desc: 'Enter the Digital Rubix SSE URL and name it "Digital Rubix".' },
-      { title: "Set authentication", desc: 'Select "Bearer token" authentication and paste your Digital Rubix API key.' },
-      { title: "Save and start chatting", desc: 'Save the connector. Start a new chat and ask: "List my TikTok campaigns"' },
-    ],
-    configSnippet: null,
   },
   {
     id: "cursor",
     name: "Cursor",
+    category: "editor",
     icon: "⚡",
     transport: "SSE",
+    note: "Works seamlessly in Cursor Chat (Cmd+L / Ctrl+L) and Cursor Composer across your entire workspace.",
     steps: [
-      { title: "Open MCP settings", desc: 'In Cursor, press Cmd+Shift+J → Select "MCP" tab → Click "Add new MCP server"' },
-      { title: "Configure the server", desc: 'Name: Digital Rubix, Type: SSE, URL: your Digital Rubix MCP URL' },
-      { title: "Add authentication header", desc: 'Add header — Key: Authorization, Value: Bearer YOUR_API_KEY' },
-      { title: "Use in Cursor chat", desc: 'Open Cursor chat (Cmd+L) and ask: "What are my top Google Ads campaigns this month?"' },
+      {
+        title: "Open Cursor MCP Settings",
+        desc: "In Cursor, open Settings (Cmd+, or Ctrl+,) → navigate to 'MCP' in the sidebar → click 'Add new MCP server'.",
+      },
+      {
+        title: "Paste Configuration",
+        desc: "Set Type to 'SSE'. Paste the MCP JSON config snippet below directly into your ~/.cursor/mcp.json or the GUI input.",
+      },
+      {
+        title: "Test in Chat",
+        desc: "Open Cursor Chat (Cmd+L) and type: 'List my Meta ad campaigns and highlight any ad sets with zero conversions'.",
+      },
     ],
-    configSnippet: (url: string, key: string) => JSON.stringify({
-      mcpServers: {
-        "digital-rubix": {
-          url,
-          transport: "sse",
-          headers: { Authorization: `Bearer ${key}` }
-        }
-      }
-    }, null, 2),
+    configSnippet: (url, key) =>
+      JSON.stringify(
+        {
+          mcpServers: {
+            "digital-rubix-ads": {
+              url,
+              transport: "sse",
+              headers: { Authorization: `Bearer ${key}` },
+            },
+          },
+        },
+        null,
+        2
+      ),
   },
   {
-    id: "gemini",
-    name: "Gemini CLI",
-    icon: "🔷",
+    id: "claude-code",
+    name: "Claude Code",
+    category: "cli",
+    icon: "🖥️",
+    transport: "SSE",
+    note: "Native command-line CLI agent by Anthropic with direct terminal tool execution.",
+    steps: [
+      {
+        title: "Run Terminal Command",
+        desc: "Copy and run the one-line CLI installation command below in your terminal.",
+      },
+      {
+        title: "Verify MCP Tool List",
+        desc: "Run `claude mcp list` in terminal — confirm 'digitalrubix' appears with 253 live tools.",
+      },
+      {
+        title: "Execute Ad Workflows",
+        desc: "Run `claude` and prompt: 'Analyze Google Ads search queries from the past 30 days and add negative keywords for low-intent terms'.",
+      },
+    ],
+    configSnippet: (url, key, os) =>
+      os === "win"
+        ? `claude mcp add digitalrubix --transport sse "${url}" --header "Authorization: Bearer ${key}"`
+        : `claude mcp add digitalrubix --transport sse '${url}' --header 'Authorization: Bearer ${key}'`,
+  },
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    category: "chat",
+    icon: "🟢",
     transport: "SSE",
     steps: [
-      { title: "Install Gemini CLI", desc: 'Run `npm install -g @google/gemini-cli` if you haven\'t already.' },
-      { title: "Add Digital Rubix as MCP server", desc: 'Run the command below in your terminal to register Digital Rubix. Note: positional URL (no --url flag) and --transport sse are required.' },
-      { title: "Verify it was added", desc: 'Run `gemini mcp list` — you should see "digital-rubix" listed.' },
-      { title: "Start chatting", desc: 'Run `gemini` and ask: "Show me my LinkedIn Ads analytics"' },
+      {
+        title: "Open ChatGPT Connectors",
+        desc: 'Go to chatgpt.com → Settings → "Connectors" (or "Developer / MCP tools") → click "Add custom connector".',
+      },
+      {
+        title: "Configure Digital Rubix MCP",
+        desc: "Enter Name: Digital Rubix Ads. Enter the MCP SSE URL. Select 'Bearer token' auth and paste your API key.",
+      },
+      {
+        title: "Start Chatting",
+        desc: "Open a new chat session and ask: 'What are my top performing LinkedIn and Google campaigns this week?'",
+      },
     ],
-    configSnippet: (url: string, key: string) => `gemini mcp add digital-rubix ${url} --transport sse --header "Authorization: Bearer ${key}"`,
-    note: "If `gemini mcp add` is not recognized, you may have an older version. Update with `npm update -g @google/gemini-cli` (requires Node.js 18+).",
   },
   {
     id: "windsurf",
     name: "Windsurf",
+    category: "editor",
     icon: "🌊",
     transport: "SSE",
     steps: [
-      { title: "Open Windsurf settings", desc: 'In Windsurf, click the hamburger menu → Settings → "Cascade" tab → scroll to "Model Context Protocol (MCP) Servers" → click "Add custom server".' },
-      { title: "Paste this JSON config", desc: 'Windsurf opens `~/.codeium/windsurf/mcp_config.json` — paste the snippet below into the `mcpServers` block.' },
-      { title: "Refresh Cascade", desc: 'Click the refresh icon next to "MCP Servers". Digital Rubix should show as connected with all 238 tools.' },
-      { title: "Use in Cascade chat", desc: 'Open Cascade (Cmd+L) and ask: "List my Google Ads campaigns from last 7 days"' },
+      {
+        title: "Open Cascade Settings",
+        desc: "In Windsurf, open Cascade settings or ~/.codeium/windsurf/mcp_config.json.",
+      },
+      {
+        title: "Add Digital Rubix Server",
+        desc: "Add the JSON configuration below to your mcpServers dictionary.",
+      },
+      {
+        title: "Start Cascade Agent",
+        desc: "Ask Cascade: 'Audit my ad accounts across Meta and Google for creative fatigue'.",
+      },
     ],
-    configSnippet: (url: string, key: string) => JSON.stringify({
-      mcpServers: {
-        "digital-rubix": {
-          serverUrl: url,
-          headers: { Authorization: `Bearer ${key}` }
-        }
-      }
-    }, null, 2),
+    configSnippet: (url, key) =>
+      JSON.stringify(
+        {
+          mcpServers: {
+            digitalrubix: {
+              serverUrl: url,
+              headers: { Authorization: `Bearer ${key}` },
+            },
+          },
+        },
+        null,
+        2
+      ),
   },
   {
-    id: "vscode",
-    name: "VS Code (Copilot)",
-    icon: "🔵",
+    id: "gemini",
+    name: "Gemini CLI",
+    category: "cli",
+    icon: "🔷",
     transport: "SSE",
     steps: [
-      { title: "Enable MCP in VS Code", desc: 'Update VS Code to v1.99 or later. Open Settings (Cmd+,) → search "chat.mcp.enabled" → enable it.' },
-      { title: "Open MCP config", desc: 'Press Cmd+Shift+P → type "MCP: Add Server" → choose "HTTP" → paste your URL when prompted.' },
-      { title: "Or paste JSON directly", desc: 'Open `.vscode/mcp.json` in your workspace (or the global one via Cmd+Shift+P → "MCP: Open User Configuration") and paste the snippet below.' },
-      { title: "Use in Copilot Chat", desc: 'Open Copilot Chat → switch to "Agent" mode → click the tools icon to confirm Digital Rubix is enabled. Ask: "What are my top Meta Ads campaigns?"' },
+      {
+        title: "Configure Gemini Context Config",
+        desc: "Add Digital Rubix MCP to your Gemini developer CLI configuration file.",
+      },
+      {
+        title: "Authenticate",
+        desc: "Set the Authorization Bearer token header with your Digital Rubix API key.",
+      },
+      {
+        title: "Query Ads",
+        desc: "Prompt: 'gemini run \"Show my daily spend across all 7 ad platforms\"'.",
+      },
     ],
-    configSnippet: (url: string, key: string) => JSON.stringify({
-      servers: {
-        "digital-rubix": {
-          type: "sse",
-          url,
-          headers: { Authorization: `Bearer ${key}` }
-        }
-      }
-    }, null, 2),
-  },
-  {
-    id: "cline",
-    name: "Cline (VS Code)",
-    icon: "🤖",
-    transport: "SSE",
-    steps: [
-      { title: "Install Cline extension", desc: 'In VS Code, install "Cline" from the Marketplace (formerly Claude Dev).' },
-      { title: "Open MCP servers", desc: 'Click the Cline icon in the sidebar → click the server icon (top-right) → "Configure MCP Servers".' },
-      { title: "Paste JSON config", desc: 'Cline opens `cline_mcp_settings.json` — paste the snippet below into the `mcpServers` block.' },
-      { title: "Use in Cline", desc: 'Save the file. Open Cline chat and ask: "Show me my TikTok Ads spend this month"' },
-    ],
-    configSnippet: (url: string, key: string) => JSON.stringify({
-      mcpServers: {
-        "digital-rubix": {
-          url,
-          transportType: "sse",
-          headers: { Authorization: `Bearer ${key}` }
-        }
-      }
-    }, null, 2),
-  },
-  {
-    id: "zed",
-    name: "Zed",
-    icon: "⚡",
-    transport: "SSE",
-    steps: [
-      { title: "Open Zed settings", desc: 'In Zed, press Cmd+, to open settings.json.' },
-      { title: "Add the context server", desc: 'Paste the snippet below into your settings.json under the `context_servers` key.' },
-      { title: "Restart Zed", desc: 'Quit and reopen Zed. Digital Rubix tools will be available in the assistant panel.' },
-      { title: "Use in assistant", desc: 'Open the assistant panel (Cmd+R) and ask: "Run a wasted spend analysis on my Google Ads"' },
-    ],
-    configSnippet: (url: string, key: string) => JSON.stringify({
-      context_servers: {
-        "digital-rubix": {
-          source: "custom",
-          command: "npx",
-          args: ["-y", "mcp-remote", url, "--header", `Authorization: Bearer ${key}`]
-        }
-      }
-    }, null, 2),
-    note: "Zed uses stdio transport — this config wraps the SSE URL with `mcp-remote` to make it stdio-compatible. No extra install needed (npx fetches it on demand).",
+    configSnippet: (url, key) =>
+      JSON.stringify(
+        {
+          mcpServers: {
+            digitalrubix: {
+              url,
+              headers: { Authorization: `Bearer ${key}` },
+            },
+          },
+        },
+        null,
+        2
+      ),
   },
 ];
 
 export default function SetupPage() {
-  const [selected, setSelected] = useState("claude");
+  const [selectedClient, setSelectedClient] = useState("claude");
+  const [os, setOs] = useState<"mac" | "win" | "linux">("win");
   const [activeTab, setActiveTab] = useState<"setup" | "skill">("setup");
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copiedType, setCopiedType] = useState<string | null>(null);
+  const [newlyGeneratedKey, setNewlyGeneratedKey] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
-  const { data } = useQuery({
+  const { data: meData } = useQuery({
     queryKey: ["me"],
     queryFn: () => fetch("/api/user/me", { credentials: "include" }).then((r) => r.json()),
   });
 
-  const mcpUrl = `${window.location.protocol}//${window.location.host}/mcp/sse`;
-  const apiKey = data?.apiKeys?.[0];
-  const displayKey = apiKey ? `${apiKey.keyPrefix}••••••••••••••••` : "YOUR_API_KEY";
-  const isKeyAvailable = !!apiKey;
+  const { data: keysData } = useQuery({
+    queryKey: ["api-keys"],
+    queryFn: () => fetch("/api/user/api-keys", { credentials: "include" }).then((r) => r.json()),
+  });
 
-  const copy = (text: string, id: string) => {
+  const generateKeyMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/user/api-keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ name: "Default AI Client Key" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to generate key");
+      return data;
+    },
+    onSuccess: (data) => {
+      setNewlyGeneratedKey(data.key);
+      queryClient.invalidateQueries({ queryKey: ["api-keys"] });
+      queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+
+  const rawKeys: Array<{ id: number; keyPrefix?: string; name?: string; fullKey?: string }> =
+    keysData?.keys || meData?.apiKeys || [];
+  const hasKey = rawKeys.length > 0 || !!newlyGeneratedKey;
+  const activeKey =
+    newlyGeneratedKey ||
+    (rawKeys.length > 0 && rawKeys[0].keyPrefix
+      ? `${rawKeys[0].keyPrefix}••••••••••••••••••••••••••••••••`
+      : "YOUR_DIGITAL_RUBIX_API_KEY");
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost:8080";
+  const mcpUrl = `${origin}/mcp`;
+
+  const client = AI_CLIENTS.find((c) => c.id === selectedClient) ?? AI_CLIENTS[0];
+
+  const copy = (text: string, type: string) => {
     navigator.clipboard.writeText(text);
-    setCopied(id);
-    setTimeout(() => setCopied(null), 2000);
+    setCopiedType(type);
+    setTimeout(() => setCopiedType(null), 2200);
   };
 
-  const downloadSkill = () => {
+  const snippet = client.configSnippet ? client.configSnippet(mcpUrl, activeKey, os) : null;
+
+  const downloadSkillFile = () => {
     const blob = new Blob([CLAUDE_SKILL], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "digital-rubix-skill.md";
+    a.download = "digital-rubix-ads.md";
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const client = AI_CLIENTS.find((c) => c.id === selected)!;
-  const snippet = client.configSnippet ? client.configSnippet(mcpUrl, isKeyAvailable ? `${apiKey.keyPrefix}...` : "YOUR_API_KEY") : null;
-
   return (
-    <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold">AI Client Setup</h1>
-        <p className="text-sm text-muted-foreground mt-1">Connect your AI assistant to Digital Rubix's MCP server in minutes.</p>
+    <div className="w-full space-y-6 pb-16 min-w-0">
+      {/* Header */}
+      <div className="border-b pb-5">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-lg bg-blue-600/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+            <Cpu className="w-4 h-4" />
+          </div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+            Connect AI Client (MCP Setup)
+          </h1>
+          <Badge variant="outline" className="text-xs font-medium border-blue-200 text-blue-700 bg-blue-50/50">
+            Model Context Protocol
+          </Badge>
+        </div>
+        <p className="text-sm text-muted-foreground mt-1.5 max-w-2xl">
+          Connect your favorite AI assistant to Digital Rubix in 30 seconds. Your AI will gain 253 live tools across Google, Meta, LinkedIn, TikTok, Amazon, ChatGPT, and Microsoft Ads.
+        </p>
       </div>
 
-      {/* Tab switcher */}
-      <div className="flex gap-2 border-b border-border overflow-x-auto">
+      {/* Tabs: Connect vs System Skill */}
+      <div className="flex border-b gap-6">
         <button
           onClick={() => setActiveTab("setup")}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0",
+            "flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-all -mb-px",
             activeTab === "setup"
-              ? "border-primary text-foreground"
+              ? "border-blue-600 text-blue-600 dark:text-blue-400"
               : "border-transparent text-muted-foreground hover:text-foreground"
           )}
         >
           <Cpu className="w-4 h-4" />
-          Connect AI Client
+          Client Integration
         </button>
         <button
           onClick={() => setActiveTab("skill")}
           className={cn(
-            "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0",
+            "flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-all -mb-px",
             activeTab === "skill"
-              ? "border-primary text-foreground"
+              ? "border-blue-600 text-blue-600 dark:text-blue-400"
               : "border-transparent text-muted-foreground hover:text-foreground"
           )}
         >
           <BookOpen className="w-4 h-4" />
-          Claude Skill
-          <span className="ml-1 px-1.5 py-0.5 rounded text-xs bg-blue-100 text-blue-700 font-medium">NEW</span>
+          System Prompt Skill
+          <Badge className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-0">
+            Recommended
+          </Badge>
         </button>
       </div>
 
       {activeTab === "setup" && (
-        <>
-          {!isKeyAvailable && (
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4 flex items-start gap-3">
-              <div className="text-amber-500 mt-0.5">⚠️</div>
-              <div>
-                <p className="text-sm font-medium text-amber-500">No API key yet</p>
-                <p className="text-sm text-muted-foreground">
-                  Go to your <a href="/dashboard" className="underline">dashboard</a> and create an API key first — you'll need it to authenticate with the MCP server.
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            <Card className="md:col-span-1">
-              <CardHeader className="pb-2"><CardTitle className="text-sm">Your credentials</CardTitle></CardHeader>
-              <CardContent className="space-y-3 text-sm">
+        <div className="space-y-6">
+          {/* Key Alert if no API keys */}
+          {!hasKey ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 text-amber-900 dark:text-amber-200 text-sm shadow-2xs">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-xs text-muted-foreground mb-1">MCP Server URL</p>
-                  <div className="flex items-center gap-2 bg-muted rounded px-2 py-1.5 font-mono text-xs">
-                    <span className="flex-1 truncate text-primary">{mcpUrl}</span>
-                    <button onClick={() => copy(mcpUrl, "url")} className="flex-shrink-0">
-                      {copied === "url" ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5 text-muted-foreground" />}
+                  <p className="font-semibold text-zinc-900 dark:text-zinc-100">No API Key Generated Yet</p>
+                  <p className="text-xs text-amber-800 dark:text-amber-300/80 mt-0.5">
+                    Generate an API key with 1-click to immediately populate your Bearer token and ready-to-run configuration snippets.
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => generateKeyMutation.mutate()}
+                disabled={generateKeyMutation.isPending}
+                className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs h-8 px-3.5 rounded-xl shrink-0 self-start sm:self-auto shadow-2xs"
+              >
+                {generateKeyMutation.isPending ? "Generating..." : "Generate API Key"}
+              </Button>
+            </div>
+          ) : newlyGeneratedKey ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/50 text-emerald-900 dark:text-emerald-200 text-sm shadow-2xs">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-zinc-900 dark:text-zinc-100">API Key Generated Successfully!</p>
+                  <p className="text-xs text-emerald-800 dark:text-emerald-300/80 mt-0.5">
+                    Your key is active and populated below. Copy it now into your AI client settings.
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => copy(newlyGeneratedKey, "key")}
+                className="h-8 text-xs font-semibold gap-1.5 border-emerald-300 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:text-emerald-300 rounded-xl shrink-0 self-start sm:self-auto"
+              >
+                {copiedType === "key" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                Copy Key
+              </Button>
+            </div>
+          ) : null}
+
+          {/* Grid: Credentials Card & Client Configuration */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Left Col: Server Credentials */}
+            <Card className="lg:col-span-1 shadow-xs border-zinc-200/80 dark:border-zinc-800">
+              <CardHeader className="pb-3 border-b">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-blue-600" />
+                  MCP Server Endpoint
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Universal SSE URL for all MCP clients
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-4 text-xs">
+                <div>
+                  <p className="font-medium text-muted-foreground mb-1">Server SSE URL</p>
+                  <div className="flex items-center gap-1.5 p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border font-mono text-zinc-800 dark:text-zinc-200">
+                    <span className="flex-1 truncate">{mcpUrl}</span>
+                    <button
+                      onClick={() => copy(mcpUrl, "url")}
+                      className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors"
+                      title="Copy URL"
+                    >
+                      {copiedType === "url" ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+                      )}
                     </button>
                   </div>
                 </div>
+
                 <div>
-                  <p className="text-xs text-muted-foreground mb-1">API Key</p>
-                  <div className="flex items-center gap-2 bg-muted rounded px-2 py-1.5 font-mono text-xs">
-                    <span className="flex-1 truncate">{displayKey}</span>
-                    {!isKeyAvailable && (
-                      <a href="/dashboard" className="text-blue-400 text-xs flex-shrink-0">Create →</a>
-                    )}
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="font-medium text-muted-foreground">Authorization Key</p>
+                    <button
+                      type="button"
+                      onClick={() => generateKeyMutation.mutate()}
+                      disabled={generateKeyMutation.isPending}
+                      className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold hover:underline"
+                    >
+                      {generateKeyMutation.isPending ? "Generating..." : "+ New Key"}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5 p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border font-mono text-zinc-800 dark:text-zinc-200">
+                    <span className="flex-1 truncate">{activeKey}</span>
+                    <button
+                      onClick={() => copy(activeKey, "key")}
+                      className="p-1 rounded hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors"
+                      title="Copy Key"
+                    >
+                      {copiedType === "key" ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+                      )}
+                    </button>
                   </div>
                 </div>
-                <div className="pt-1">
-                  <p className="text-xs text-muted-foreground mb-1">Auth header format</p>
-                  <div className="bg-muted rounded px-2 py-1.5 font-mono text-xs">
-                    <div className="text-muted-foreground">Key: <span className="text-foreground">Authorization</span></div>
-                    <div className="text-muted-foreground">Value: <span className="text-foreground">Bearer YOUR_API_KEY</span></div>
+
+                <div className="pt-2 border-t space-y-2">
+                  <p className="font-semibold text-foreground">Capabilities Summary</p>
+                  <div className="space-y-1.5 text-muted-foreground">
+                    <div className="flex items-center justify-between">
+                      <span>Transport Protocol</span>
+                      <span className="font-mono text-foreground font-medium">HTTP / SSE</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>Live Tools Count</span>
+                      <span className="font-semibold text-blue-600 dark:text-blue-400">253 Tools</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>Connected Networks</span>
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">7 Platforms</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>Looker Studio Engine</span>
+                      <span className="text-foreground">Supported (v1.2)</span>
+                    </div>
                   </div>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="md:col-span-2">
-              <CardHeader className="pb-2">
-                <div className="flex flex-wrap gap-2">
+            {/* Right Col: Client Selector & Interactive Instructions */}
+            <Card className="lg:col-span-2 shadow-xs border-zinc-200/80 dark:border-zinc-800">
+              <CardHeader className="pb-3 border-b">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <CardTitle className="text-sm font-semibold">Select Your AI Client</CardTitle>
+                  {client.category === "cli" && (
+                    <div className="flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-lg text-xs">
+                      {(["win", "mac", "linux"] as const).map((platform) => (
+                        <button
+                          key={platform}
+                          onClick={() => setOs(platform)}
+                          className={cn(
+                            "px-2.5 py-1 rounded-md text-[11px] font-medium transition-all capitalize",
+                            os === platform
+                              ? "bg-white dark:bg-zinc-900 text-foreground shadow-xs font-semibold"
+                              : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          {platform === "win" ? "Windows" : platform === "mac" ? "macOS" : "Linux"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Client Buttons Bar */}
+                <div className="flex flex-wrap gap-2 pt-3">
                   {AI_CLIENTS.map((c) => (
                     <button
                       key={c.id}
-                      onClick={() => setSelected(c.id)}
+                      onClick={() => setSelectedClient(c.id)}
                       className={cn(
-                        "flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm border transition-colors",
-                        selected === c.id
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-muted/50 border-border hover:border-primary/50 text-muted-foreground hover:text-foreground"
+                        "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all",
+                        selectedClient === c.id
+                          ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                          : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700"
                       )}
                     >
                       <span>{c.icon}</span>
-                      {c.name}
+                      <span>{c.name}</span>
                     </button>
                   ))}
                 </div>
               </CardHeader>
-              <CardContent className="space-y-4">
-                {(client as any).note && (
-                  <div className="flex items-start gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs text-blue-800">
-                    <span className="text-blue-500 mt-0.5">ℹ️</span>
-                    <span>{(client as any).note}</span>
+
+              <CardContent className="pt-5 space-y-5">
+                {client.note && (
+                  <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 text-xs text-blue-800 dark:text-blue-300 flex items-start gap-2">
+                    <Sparkles className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                    <span>{client.note}</span>
                   </div>
                 )}
 
-                <div className="space-y-3">
-                  {client.steps.map((step, i) => (
-                    <div key={i} className="flex gap-3">
-                      <div className="w-6 h-6 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0 text-xs font-semibold text-primary">
-                        {i + 1}
+                {/* Steps */}
+                <div className="space-y-3.5">
+                  {client.steps.map((step, idx) => (
+                    <div key={idx} className="flex items-start gap-3">
+                      <div className="w-6 h-6 rounded-full bg-blue-600/10 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                        {idx + 1}
                       </div>
-                      <div>
-                        <p className="text-sm font-medium">{step.title}</p>
-                        {step.desc.includes("\n") ? (
-                          <div className="text-sm text-muted-foreground space-y-0.5">
-                            {step.desc.split("\n").map((line: string, j: number) => (
-                              <p key={j}>{line}</p>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">{step.desc}</p>
-                        )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold text-foreground">{step.title}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">
+                          {step.desc}
+                        </p>
                       </div>
                     </div>
                   ))}
                 </div>
 
+                {/* Code / Command Snippet */}
                 {snippet && (
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2 font-medium uppercase tracking-wider">Command / Config</p>
-                    <div className="relative bg-muted rounded-lg p-3 font-mono text-xs">
-                      <pre className="whitespace-pre-wrap break-all text-foreground">{snippet}</pre>
-                      <button
+                  <div className="space-y-1.5 pt-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                        {client.category === "cli" ? "Terminal Command" : "Configuration JSON"}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs text-blue-600 dark:text-blue-400 gap-1.5"
                         onClick={() => copy(snippet, "snippet")}
-                        className="absolute top-2 right-2 p-1.5 rounded bg-background border hover:bg-muted"
                       >
-                        {copied === "snippet" ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
-                      </button>
+                        {copiedType === "snippet" ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" /> Copy Config
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    <div className="rounded-xl bg-zinc-950 p-3.5 font-mono text-xs text-zinc-100 overflow-x-auto border border-zinc-800">
+                      <pre className="whitespace-pre-wrap">{snippet}</pre>
                     </div>
                   </div>
                 )}
@@ -627,144 +590,100 @@ export default function SetupPage() {
             </Card>
           </div>
 
-          <Card>
-            <CardHeader><CardTitle className="text-base">Example prompts to try</CardTitle></CardHeader>
+          {/* Quick Prompts to Try */}
+          <Card className="shadow-xs border-zinc-200/80 dark:border-zinc-800">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold">Sample Prompts to Test Your Connection</CardTitle>
+            </CardHeader>
             <CardContent>
-              <div className="grid md:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 {[
-                  '"List my Google Ads campaigns sorted by spend"',
-                  '"Pause all Meta campaigns with CTR below 0.5%"',
-                  '"Show me TikTok performance for the last 30 days"',
-                  '"What is my LinkedIn Ads total spend this month?"',
-                  '"Create a Google Ads campaign named \'Summer Sale\'"',
-                  '"Increase the budget on my top performing Meta campaigns by 20%"',
+                  "List all my connected ad platforms and check their connection health.",
+                  "Audit my Google Search campaigns and identify keywords with zero conversions.",
+                  "Analyze my Meta ad sets for high frequency and creative fatigue.",
+                  "Compare my average cost per conversion across Google and LinkedIn ads.",
+                  "Find high-converting search queries in Google Ads and add them to our keyword list.",
+                  "Generate a Looker Studio executive dashboard for our active ad accounts.",
                 ].map((prompt, i) => (
-                  <div key={i} className="flex items-start gap-2 bg-muted/50 rounded-lg p-3">
-                    <span className="text-blue-400 text-sm flex-shrink-0">→</span>
-                    <p className="text-sm text-muted-foreground italic">{prompt}</p>
+                  <div
+                    key={i}
+                    onClick={() => copy(prompt, `prompt-${i}`)}
+                    className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 flex items-start gap-2.5 cursor-pointer hover:border-blue-400 transition-colors group"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5 group-hover:translate-x-0.5 transition-transform" />
+                    <span className="text-muted-foreground group-hover:text-foreground transition-colors flex-1">
+                      "{prompt}"
+                    </span>
+                    {copiedType === `prompt-${i}` ? (
+                      <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                    ) : (
+                      <Copy className="w-3 h-3 text-muted-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                    )}
                   </div>
                 ))}
               </div>
             </CardContent>
           </Card>
-        </>
+        </div>
       )}
 
+      {/* Tab 2: System Prompt Skill */}
       {activeTab === "skill" && (
         <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <BookOpen className="w-4 h-4" />
-                Digital Rubix Claude Skill
-              </CardTitle>
+          <Card className="shadow-xs border-zinc-200/80 dark:border-zinc-800">
+            <CardHeader className="pb-3 border-b">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <CardTitle className="text-base font-semibold flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-blue-600" />
+                    Digital Rubix Master Skill Prompt
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">
+                    Pre-packages deep ad intelligence into your AI agent's system prompt
+                  </CardDescription>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={downloadSkillFile}
+                    className="h-8 text-xs gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Download .md
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => copy(CLAUDE_SKILL, "skill")}
+                    className="h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
+                  >
+                    {copiedType === "skill" ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-300" /> Copied!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" /> Copy Skill
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-900 space-y-1 mb-2">
-                <p className="font-semibold">Important: Connector comes first</p>
-                <p>A Claude Skill is an instruction prompt — it tells Claude <em>how</em> to use Digital Rubix, but it cannot run any tools on its own. You must first add the Digital Rubix <strong>Connector</strong> (MCP server) under the <strong>Connect AI Client</strong> tab above. The Skill only makes Claude smarter about using the tools you've already connected.</p>
-              </div>
-
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-900 space-y-2">
-                <p className="font-semibold">What is a Claude Skill?</p>
-                <p>
-                  A Skill is a set of instructions that tells Claude exactly which tools to call, in what order, and when — for every ad management scenario. Adding this skill makes Claude dramatically smarter: it automatically runs campaign research before creating campaigns, checks for wasted spend, saves your business profile, and delivers cross-platform dashboards in one request.
-                </p>
-                <p className="font-medium mt-2">How to add it in Claude:</p>
-                <ol className="list-decimal list-inside space-y-1 text-blue-800">
-                  <li>Go to Claude.ai → click your profile → <strong>Settings</strong></li>
-                  <li>Click <strong>Skills</strong> → <strong>+ Create skill</strong> (or edit your existing Digital Rubix skill)</li>
-                  <li>Copy the skill below and paste it into the skill editor</li>
-                  <li>Name it <strong>"Digital Rubix Ads"</strong> and save</li>
-                </ol>
-                <p className="text-blue-700 text-xs mt-2">
-                  Once added, Claude will automatically use Digital Rubix tools whenever you mention ads — no need to ask it to use the MCP server. This skill covers all 238 tools across Google Ads, Meta, LinkedIn, and TikTok plus Looker Studio dashboards.
+            <CardContent className="pt-4 space-y-4">
+              <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 text-xs text-blue-900 dark:text-blue-300">
+                <p className="font-semibold mb-1">How this enhances Claude &amp; Cursor:</p>
+                <p className="leading-relaxed">
+                  While the MCP server gives your AI the hands to make API calls, this Skill gives it the brain. It instructs the AI on the exact sequence of checks: analyzing historical performance first, confirming native currency before submitting budgets, and enforcing human confirmation prior to live campaign creation.
                 </p>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                    Skill content ({CLAUDE_SKILL.split("\n").length} lines · {(CLAUDE_SKILL.length / 1024).toFixed(1)} KB)
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={downloadSkill}
-                      className="flex items-center gap-2 h-8"
-                    >
-                      <Download className="w-3.5 h-3.5" /> Download .md
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => copy(CLAUDE_SKILL, "skill")}
-                      className="flex items-center gap-2 h-8"
-                    >
-                      {copied === "skill" ? (
-                        <><Check className="w-3.5 h-3.5 text-green-500" /> Copied!</>
-                      ) : (
-                        <><Copy className="w-3.5 h-3.5" /> Copy Skill</>
-                      )}
-                    </Button>
-                  </div>
-                </div>
-                <div className="relative rounded-lg border bg-muted/30 overflow-hidden">
-                  <textarea
-                    readOnly
-                    value={CLAUDE_SKILL}
-                    className="w-full h-96 p-4 font-mono text-xs bg-transparent resize-none focus:outline-none text-foreground/80 leading-relaxed"
-                    onClick={(e) => (e.target as HTMLTextAreaElement).select()}
-                  />
-                  <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-muted/80 to-transparent pointer-events-none" />
-                </div>
-                <p className="text-xs text-muted-foreground mt-2">Click inside the box to select all, or use the Copy button above.</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle className="text-base">What the skill enables</CardTitle></CardHeader>
-            <CardContent>
-              <div className="grid md:grid-cols-2 gap-3">
-                {[
-                  { icon: "📊", title: "Performance Analysis", desc: "Claude automatically pulls metrics from all connected platforms when you ask for performance data." },
-                  { icon: "🎯", title: "Campaign Creation", desc: "Step-by-step campaign creation with competitive research, keyword research, and bidding strategy discussions baked in." },
-                  { icon: "💸", title: "Wasted Spend Detection", desc: "Claude knows to call waste analysis tools and surface keywords/ad sets burning budget with zero results." },
-                  { icon: "🔍", title: "Search Term Analysis", desc: "Automatic identification of converting terms to add as keywords and irrelevant queries to negate." },
-                  { icon: "📱", title: "Creative Fatigue Detection", desc: "Claude will detect fatigued Meta creatives by comparing frequency vs CTR across your ads." },
-                  { icon: "⚡", title: "Cross-Platform Dashboard", desc: "One request like 'how are my ads doing?' triggers a full cross-platform comparison across all connected accounts." },
-                ].map((item, i) => (
-                  <div key={i} className="flex gap-3 bg-muted/40 rounded-lg p-3">
-                    <span className="text-xl flex-shrink-0">{item.icon}</span>
-                    <div>
-                      <p className="text-sm font-medium">{item.title}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">{item.desc}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle className="text-base">Example prompts after adding the skill</CardTitle></CardHeader>
-            <CardContent>
-              <div className="grid md:grid-cols-2 gap-2">
-                {[
-                  '"How are all my ads doing this month?"',
-                  '"Where am I wasting money across Google and Meta?"',
-                  '"Create a Google Search campaign for my SaaS product"',
-                  '"My Meta ad frequency is high — what should I do?"',
-                  '"Add negative keywords based on my search terms report"',
-                  '"Build a Performance Max campaign with my website assets"',
-                ].map((prompt, i) => (
-                  <div key={i} className="flex items-start gap-2 bg-muted/50 rounded-lg p-3">
-                    <span className="text-blue-400 text-sm flex-shrink-0">→</span>
-                    <p className="text-sm text-muted-foreground italic">{prompt}</p>
-                  </div>
-                ))}
+              <div className="relative rounded-xl border bg-zinc-950 p-4 font-mono text-xs text-zinc-100 overflow-hidden">
+                <textarea
+                  readOnly
+                  value={CLAUDE_SKILL}
+                  className="w-full h-80 bg-transparent resize-none focus:outline-none font-mono text-xs leading-relaxed text-zinc-200"
+                  onClick={(e) => (e.target as HTMLTextAreaElement).select()}
+                />
               </div>
             </CardContent>
           </Card>

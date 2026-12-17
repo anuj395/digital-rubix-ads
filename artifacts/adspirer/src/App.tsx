@@ -19,6 +19,7 @@ import PrivacyPage from "@/pages/privacy";
 import TermsPage from "@/pages/terms";
 import SignInPage from "@/pages/sign-in";
 import SignUpPage from "@/pages/sign-up";
+import OnboardingPage from "@/pages/onboarding";
 import PromptsPage from "@/pages/prompts";
 import SkillsPage from "@/pages/skills";
 import { Layout } from "@/components/layout";
@@ -96,6 +97,9 @@ function AppRoutes() {
       <Route path="/about" component={AboutPage} />
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/terms" component={TermsPage} />
+      <Route path="/onboarding">
+        {() => <ProtectedRoute component={OnboardingPage} />}
+      </Route>
       <Route path="/dashboard">
         {() => <ProtectedRoute component={DashboardPage} />}
       </Route>

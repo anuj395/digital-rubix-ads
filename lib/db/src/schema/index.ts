@@ -10,3 +10,4 @@ export * from "./assets";
 export * from "./oauth_codes";
 export * from "./oauth_clients";
 export * from "./user_skills";
+export * from "./sessions";

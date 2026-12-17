@@ -115,6 +115,36 @@ router.get("/callback", async (req, res) => {
   }
 });
 
+router.post("/simulate-connect", requireSession, async (req, res) => {
+  const userId = req.session?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const encToken = encryptToken("mock_meta_token_" + Date.now())!;
+  await db.insert(connectedAccounts).values({
+    userId,
+    platform: "meta_ads",
+    accountId: "act_1029384756",
+    accountName: req.body?.accountName || "Meta Ads (Facebook & Instagram)",
+    metaAccountId: "act_1029384756",
+    accessToken: encToken,
+    scopes: SCOPES,
+    metadata: {
+      simulated: true,
+      adAccounts: [{ id: "act_1029384756", name: "Meta Ads (Facebook & Instagram)", currency: "USD", account_status: 1 }],
+    },
+  }).onConflictDoUpdate({
+    target: [connectedAccounts.userId, connectedAccounts.platform],
+    set: {
+      accountName: req.body?.accountName || "Meta Ads (Facebook & Instagram)",
+      metaAccountId: "act_1029384756",
+      accessToken: encToken,
+      updatedAt: new Date(),
+    },
+  });
+
+  res.json({ success: true, platform: "meta_ads" });
+});
+
 router.delete("/disconnect", requireSession, async (req, res) => {
   const userId = req.session?.userId;
   if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }

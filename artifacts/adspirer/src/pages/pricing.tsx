@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { CheckCircle2, Zap, Loader2 } from "lucide-react";
+import { CheckCircle2, Zap, Loader2, ArrowRight, Sparkles, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PublicNav, PublicFooter } from "@/components/public-layout";
 import { useAuth } from "@/context/auth";
@@ -11,90 +11,105 @@ import { useToast } from "@/hooks/use-toast";
 const FAQ_ITEMS = [
   {
     q: "What is an MCP server and how does Digital Rubix work?",
-    a: "MCP (Model Context Protocol) is an open standard that lets AI assistants like Claude and ChatGPT connect to external tools. Digital Rubix acts as a bridge — you connect your ad accounts once, and then any MCP-compatible AI can read data, create campaigns, and make changes by calling our tools. No more copying numbers between dashboards.",
+    a: "MCP (Model Context Protocol) is the open industry standard enabling AI assistants like Claude, Cursor, and ChatGPT to call external tools safely. Digital Rubix acts as a secure bridge: you link your ad accounts once via OAuth, and your AI can instantly analyze performance, find wasted budget, create campaigns, and update ad sets by executing our 253 live tools.",
   },
   {
-    q: "Which AI assistants are supported?",
-    a: "Any AI that supports MCP works out of the box — Claude (claude.ai), Claude Code, ChatGPT, Cursor, Gemini CLI, Windsurf, VS Code (Copilot), Cline, and Zed. That's 9 supported clients today, and any new MCP-compatible AI will work without changes. We provide ready-made config snippets for each on the Setup page.",
+    q: "Which AI clients are supported?",
+    a: "Any AI supporting MCP works seamlessly: Claude.ai, Cursor, ChatGPT, Claude Code CLI, Windsurf, Gemini CLI, VS Code (Copilot), Cline, and Zed. We provide ready-to-copy configurations for each client on the setup page.",
   },
   {
-    q: "Which ad platforms can I connect?",
-    a: "Google Ads, Meta Ads (Facebook & Instagram), LinkedIn Ads, and TikTok Ads. Each platform connects via OAuth — you never share your username or password with us. Tokens are encrypted and stored per-account.",
+    q: "Which ad platforms can I manage?",
+    a: "Digital Rubix supports 7 major advertising platforms: Google Ads (Search, PMax, Display, YouTube), Meta Ads (Facebook & Instagram), LinkedIn Ads, TikTok Ads, Amazon Ads (Sponsored Products & Brands), ChatGPT Ads, and Microsoft Advertising (Bing Search & LinkedIn Targeting). Pinterest, X Ads, and Reddit are coming soon.",
   },
   {
     q: "What counts as a tool call?",
-    a: "One tool call = one action your AI takes on an ad platform. Examples: listing campaigns, pausing an ad set, creating a keyword, fetching a performance report. AI thinking/reasoning, failed requests due to disconnected accounts, and rate-limited retries do NOT count against your quota.",
+    a: "A tool call is a single API execution on an ad platform — for example, fetching 30-day performance data, auditing wasted search spend, or creating an ad set. The AI's internal reasoning, failed requests due to disconnected accounts, and rate-limited retries do NOT count against your quota.",
   },
   {
-    q: "What happens when I hit my monthly limit?",
-    a: "Your AI will receive a clear error message explaining the limit has been reached, so it can inform you. Your existing campaigns and data are unaffected. You can upgrade your plan at any time mid-month — your quota resets to the new tier immediately.",
+    q: "What happens when I hit my monthly quota limit?",
+    a: "Your AI receives a polite limit notification so it can let you know. Your campaigns and ad accounts continue running uninterrupted. You can upgrade mid-month at any time to immediately unlock higher call volumes.",
   },
   {
-    q: "Can I upgrade or downgrade anytime?",
-    a: "Yes. Upgrades take effect immediately and your quota jumps to the new tier. Downgrades take effect at the end of your current billing cycle — you keep your current quota until then.",
+    q: "Is my ad spend and credentials data secure?",
+    a: "Digital Rubix uses official OAuth 2.0. We never store or see your platform passwords. All tokens are encrypted at rest using AES-256 and transmitted exclusively over HTTPS. You can revoke access anytime with one click.",
   },
   {
-    q: "Is my advertising data safe?",
-    a: "We store only OAuth tokens (never passwords), a log of tool calls (what action was taken, when, success/fail), and your account metadata. We do not store campaign creatives, audience lists, or billing data from your ad platforms. All data is encrypted at rest and in transit.",
-  },
-  {
-    q: "Do I need technical skills to get started?",
-    a: "No. If you can copy-paste a JSON config into Claude's settings, you're good. Our Setup page walks you through it step by step for each AI client. Most users are connected and running their first AI campaign in under 10 minutes.",
-  },
-  {
-    q: "Can I manage multiple ad accounts on the same platform?",
-    a: "Yes. You can connect one OAuth token per platform (which grants access to all accounts under that login). When asking the AI to work on a specific account, just mention the account name or ID — it will use the right one automatically.",
-  },
-  {
-    q: "Do you offer refunds?",
-    a: "If you're not satisfied within the first 7 days of a paid plan, reach out and we'll sort it out. After 7 days, plans are non-refundable but you can cancel anytime to stop future charges.",
+    q: "Can I manage multiple accounts per platform?",
+    a: "Yes. Once connected, your AI can list and switch across multiple customer IDs and ad accounts seamlessly using tools like google_switch_account and meta_get_account_info.",
   },
 ];
-
 
 const PLANS = [
   {
     key: "free",
-    name: "Free",
-    price: "$0",
-    period: "/month",
+    name: "Free Developer",
+    monthlyPrice: 0,
+    annualPrice: 0,
     calls: "15",
-    desc: "Test the platform. No credit card needed.",
-    features: ["15 tool calls/month", "All 4 ad platforms", "All 9 AI clients", "MCP SSE transport", "Community support"],
-    cta: "Get started free",
+    desc: "Test the platform and verify MCP tools. No credit card required.",
+    features: [
+      "15 tool calls / month",
+      "All 7 ad platforms",
+      "All supported MCP clients",
+      "Standard SSE transport",
+      "Looker Studio templates",
+      "Community support",
+    ],
+    cta: "Start Free",
     href: "/sign-up",
     highlight: false,
   },
   {
     key: "plus",
     name: "Plus",
-    price: "$49",
-    period: "/month",
+    monthlyPrice: 49,
+    annualPrice: 39,
     calls: "150",
-    desc: "For individual advertisers and small accounts.",
-    features: ["150 tool calls/month", "All 4 ad platforms", "All AI clients", "Priority support", "Usage analytics"],
+    desc: "For small business owners and single-brand advertisers.",
+    features: [
+      "150 tool calls / month",
+      "All 7 ad platforms",
+      "Priority API rate limits",
+      "Wasted spend analyzer",
+      "Search term audit automation",
+      "Priority email support",
+    ],
     cta: "Start Plus",
     highlight: false,
   },
   {
     key: "pro",
     name: "Pro",
-    price: "$99",
-    period: "/month",
+    monthlyPrice: 99,
+    annualPrice: 79,
     calls: "600",
-    desc: "For active marketers managing multiple campaigns.",
-    features: ["600 tool calls/month", "All 4 ad platforms", "All AI clients", "Priority support", "Usage analytics", "Early access to features"],
+    desc: "For active performance marketers managing multi-channel spend.",
+    features: [
+      "600 tool calls / month",
+      "All 7 ad platforms",
+      "Creative fatigue auto-detection",
+      "Cross-network budget reallocation",
+      "Custom brand rules & skills",
+      "Priority 24/7 Slack & email support",
+    ],
     cta: "Start Pro",
     highlight: true,
   },
   {
     key: "max",
     name: "Max",
-    price: "$199",
-    period: "/month",
+    monthlyPrice: 199,
+    annualPrice: 159,
     calls: "3,000",
-    desc: "For agencies and high-volume power users.",
-    features: ["3,000 tool calls/month", "All 4 ad platforms", "All AI clients", "Dedicated support", "Usage analytics", "Early access to features", "Volume discounts available"],
+    desc: "For agencies and high-volume media buyers.",
+    features: [
+      "3,000 tool calls / month",
+      "All 7 ad platforms",
+      "Dedicated account engineer",
+      "Looker Studio custom schema builder",
+      "Unlimited scheduled tasks",
+      "Custom SLA & invoice billing",
+    ],
     cta: "Start Max",
     highlight: false,
   },
@@ -104,6 +119,7 @@ export default function PricingPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [, navigate] = useLocation();
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [loading, setLoading] = useState<string | null>(null);
 
   const handleUpgrade = async (planKey: string) => {
@@ -112,13 +128,14 @@ export default function PricingPage() {
       return;
     }
     if (planKey === "free") {
-      navigate("/sign-up");
+      navigate("/dashboard");
       return;
     }
     if (user.plan === planKey) {
-      toast({ title: "Already on this plan", description: `You're already on the ${planKey} plan.` });
+      toast({ title: "Current Plan", description: `You're currently active on the ${planKey} tier.` });
       return;
     }
+
     setLoading(planKey);
     try {
       const res = await fetch("/api/payments/checkout", {
@@ -129,158 +146,183 @@ export default function PricingPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast({ title: "Checkout error", description: data.error ?? "Could not start checkout.", variant: "destructive" });
+        toast({ title: "Checkout Error", description: data.error ?? "Failed to initiate checkout.", variant: "destructive" });
         return;
       }
       if (data.url) {
         window.location.href = data.url;
       }
     } catch {
-      toast({ title: "Network error", description: "Could not connect. Please try again.", variant: "destructive" });
+      toast({ title: "Network Error", description: "Could not connect to payment processor.", variant: "destructive" });
     } finally {
       setLoading(null);
     }
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white dark:bg-zinc-950 text-foreground selection:bg-blue-500/20">
       <PublicNav />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-20">
-        <div className="text-center mb-12 sm:mb-16">
-          <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm text-blue-600 mb-6 max-w-full">
-            <Zap className="w-3.5 h-3.5 flex-shrink-0" />
-            <span>Pricing is based on tool calls, not ad spend</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-4 text-gray-900 break-words">Simple, transparent pricing</h1>
-          <p className="text-muted-foreground max-w-xl mx-auto text-base sm:text-lg">
-            Every time your AI asks Digital Rubix for data or makes a change, that's one tool call. Pay only for what you use.
-          </p>
+      {/* Header */}
+      <section className="pt-16 pb-12 text-center max-w-4xl mx-auto px-4 sm:px-6">
+        <div className="inline-flex items-center gap-2 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900 rounded-full px-3 py-1 text-xs text-blue-700 dark:text-blue-300 mb-6">
+          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+          <span>Transparent, Quota-Based Pricing</span>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-12 sm:mb-16">
+        <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-zinc-950 dark:text-white mb-4">
+          Simple pricing for <br className="hidden sm:inline" />
+          <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">
+            autonomous ad operations.
+          </span>
+        </h1>
+        <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto mb-8">
+          Every plan includes complete access to 253 tools across all 7 advertising networks.
+        </p>
+
+        {/* Toggle */}
+        <div className="inline-flex items-center gap-2 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl text-xs">
+          <button
+            onClick={() => setBillingCycle("monthly")}
+            className={cn(
+              "px-3.5 py-1.5 rounded-lg font-medium transition-all",
+              billingCycle === "monthly"
+                ? "bg-white dark:bg-zinc-800 text-foreground shadow-xs font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Monthly Billing
+          </button>
+          <button
+            onClick={() => setBillingCycle("annual")}
+            className={cn(
+              "flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium transition-all",
+              billingCycle === "annual"
+                ? "bg-white dark:bg-zinc-800 text-foreground shadow-xs font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Annual Billing
+            <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+              Save 20%
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* Plans Grid */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {PLANS.map((plan) => {
+            const price = billingCycle === "annual" ? plan.annualPrice : plan.monthlyPrice;
             const isCurrent = user?.plan === plan.key;
             const isLoading = loading === plan.key;
+
             return (
               <div
-                key={plan.name}
+                key={plan.key}
                 className={cn(
-                  "rounded-2xl p-6 border flex flex-col",
+                  "relative rounded-2xl border p-6 flex flex-col justify-between transition-all bg-white dark:bg-zinc-900",
                   plan.highlight
-                    ? "bg-blue-600 border-blue-600 text-white ring-2 ring-blue-600 ring-offset-2"
-                    : "bg-white border-gray-200 shadow-sm"
+                    ? "border-blue-600 dark:border-blue-500 shadow-lg ring-1 ring-blue-600/20"
+                    : "border-zinc-200/80 dark:border-zinc-800 shadow-xs"
                 )}
               >
                 {plan.highlight && (
-                  <div className="text-xs font-semibold text-blue-200 uppercase tracking-widest mb-4">Most popular</div>
-                )}
-                {isCurrent && (
-                  <div className={cn("text-xs font-semibold uppercase tracking-widest mb-4", plan.highlight ? "text-blue-200" : "text-green-600")}>
-                    ✓ Current plan
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                    <span className="bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-full shadow-xs">
+                      Recommended
+                    </span>
                   </div>
                 )}
-                <h2 className={cn("text-xl font-bold mb-1", plan.highlight ? "text-white" : "text-gray-900")}>{plan.name}</h2>
-                <div className="flex items-end gap-1 mb-2">
-                  <span className={cn("text-3xl font-black", plan.highlight ? "text-white" : "text-gray-900")}>{plan.price}</span>
-                  <span className={cn("text-sm mb-1", plan.highlight ? "text-blue-200" : "text-muted-foreground")}>{plan.period}</span>
+
+                <div>
+                  <h3 className="text-base font-bold text-foreground">{plan.name}</h3>
+                  <p className="text-xs text-muted-foreground mt-1 min-h-[32px]">{plan.desc}</p>
+
+                  <div className="mt-4 mb-2 flex items-baseline gap-1">
+                    <span className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+                      {price === 0 ? "Free" : `$${price}`}
+                    </span>
+                    {price > 0 && <span className="text-xs text-muted-foreground font-medium">/ mo</span>}
+                  </div>
+                  <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mb-6">
+                    {plan.calls} tool calls / month
+                  </p>
+
+                  <ul className="space-y-2.5 text-xs text-muted-foreground border-t pt-5">
+                    {plan.features.map((feat, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        <span className="leading-tight">{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <div className={cn("font-semibold text-sm mb-3", plan.highlight ? "text-blue-200" : "text-blue-600")}>{plan.calls} tool calls/mo</div>
-                <p className={cn("text-sm mb-6", plan.highlight ? "text-blue-100" : "text-muted-foreground")}>{plan.desc}</p>
-                <ul className="space-y-2 flex-1 mb-6">
-                  {plan.features.map((f) => (
-                    <li key={f} className={cn("flex items-center gap-2 text-sm", plan.highlight ? "text-blue-100" : "text-gray-600")}>
-                      <CheckCircle2 className={cn("w-4 h-4 flex-shrink-0", plan.highlight ? "text-blue-200" : "text-blue-500")} />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-                {plan.key === "free" ? (
-                  <Link href={user ? "/dashboard" : "/sign-up"}>
-                    <Button
-                      className={cn("w-full", plan.highlight
-                        ? "bg-white text-blue-600 hover:bg-blue-50"
-                        : "bg-blue-600 hover:bg-blue-700 text-white"
-                      )}
-                    >
-                      {user ? "Go to dashboard" : plan.cta}
+
+                <div className="mt-8 pt-4">
+                  {isCurrent ? (
+                    <Button variant="outline" size="sm" className="w-full text-xs font-semibold" disabled>
+                      Active Plan
                     </Button>
-                  </Link>
-                ) : (
-                  <Button
-                    className={cn("w-full", plan.highlight
-                      ? "bg-white text-blue-600 hover:bg-blue-50"
-                      : "bg-blue-600 hover:bg-blue-700 text-white"
-                    )}
-                    disabled={isCurrent || isLoading}
-                    onClick={() => handleUpgrade(plan.key)}
-                  >
-                    {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : isCurrent ? "Current plan" : plan.cta}
-                  </Button>
-                )}
+                  ) : plan.key === "free" ? (
+                    <Link href="/sign-up" className="w-full">
+                      <Button variant="outline" size="sm" className="w-full text-xs font-semibold">
+                        Get Started Free
+                      </Button>
+                    </Link>
+                  ) : (
+                    <Button
+                      size="sm"
+                      className={cn(
+                        "w-full text-xs font-semibold shadow-xs",
+                        plan.highlight
+                          ? "bg-blue-600 hover:bg-blue-700 text-white"
+                          : "bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900"
+                      )}
+                      disabled={isLoading}
+                      onClick={() => handleUpgrade(plan.key)}
+                    >
+                      {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : plan.cta}
+                    </Button>
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
+      </section>
 
-        <div className="bg-gray-50 border border-gray-200 rounded-2xl p-5 sm:p-8 mb-12 sm:mb-16">
-          <h3 className="font-semibold text-lg mb-4 text-gray-900">What counts as a tool call?</h3>
-          <div className="grid md:grid-cols-2 gap-4 text-sm text-muted-foreground">
-            <div>
-              <p className="font-medium text-gray-700 mb-2">✅ Counts as a tool call:</p>
-              <ul className="space-y-1">
-                <li>• Pulling campaign performance data</li>
-                <li>• Pausing or enabling a campaign</li>
-                <li>• Creating a new ad campaign</li>
-                <li>• Updating a budget</li>
-                <li>• Listing keywords or ad sets</li>
-                <li>• Fetching analytics reports</li>
-              </ul>
-            </div>
-            <div>
-              <p className="font-medium text-gray-700 mb-2">❌ Does NOT count:</p>
-              <ul className="space-y-1">
-                <li>• AI reasoning and thinking (tokens)</li>
-                <li>• Failed requests (due to disconnected accounts)</li>
-                <li>• Rate-limited requests</li>
-                <li>• Connecting or disconnecting accounts</li>
-                <li>• Viewing your dashboard</li>
-              </ul>
-            </div>
+      {/* FAQ Section */}
+      <section className="py-16 bg-zinc-50/60 dark:bg-zinc-900/40 border-t border-zinc-200/80 dark:border-zinc-800">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6">
+          <div className="text-center mb-10">
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              Frequently Asked Questions
+            </h2>
+            <p className="text-xs text-muted-foreground mt-1">
+              Everything you need to know about the Digital Rubix MCP server and subscriptions.
+            </p>
           </div>
-        </div>
 
-        <div className="mb-16">
-          <h2 className="text-2xl font-bold text-gray-900 text-center mb-2">Frequently Asked Questions</h2>
-          <p className="text-muted-foreground text-center mb-8">Everything you need to know before getting started.</p>
-          <Accordion type="single" collapsible className="w-full max-w-3xl mx-auto space-y-2">
+          <Accordion type="single" collapsible className="w-full space-y-3">
             {FAQ_ITEMS.map((item, i) => (
               <AccordionItem
                 key={i}
                 value={`faq-${i}`}
-                className="border border-gray-200 rounded-xl px-4 sm:px-6 bg-white shadow-sm"
+                className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl px-5 shadow-xs"
               >
-                <AccordionTrigger className="text-left text-gray-900 font-medium hover:no-underline py-5">
+                <AccordionTrigger className="text-sm font-semibold text-foreground py-4 hover:no-underline">
                   {item.q}
                 </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground pb-5 leading-relaxed">
+                <AccordionContent className="text-xs text-muted-foreground leading-relaxed pb-4">
                   {item.a}
                 </AccordionContent>
               </AccordionItem>
             ))}
           </Accordion>
         </div>
-
-        <div className="text-center bg-blue-600 rounded-2xl p-6 sm:p-12">
-          <h2 className="text-xl sm:text-2xl font-bold text-white mb-3">Still not sure which plan fits?</h2>
-          <p className="text-blue-100 mb-6">Start with the Free plan — no credit card needed. Upgrade anytime as you grow.</p>
-          <Link href={user ? "/dashboard" : "/sign-up"}>
-            <Button className="bg-white text-blue-600 hover:bg-blue-50 px-8">
-              {user ? "Go to dashboard" : "Start for free"}
-            </Button>
-          </Link>
-        </div>
-      </div>
+      </section>
 
       <PublicFooter />
     </div>

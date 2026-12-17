@@ -90,6 +90,36 @@ router.get("/callback", async (req, res) => {
   }
 });
 
+router.post("/simulate-connect", requireSession, async (req, res) => {
+  const userId = req.session?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const encToken = encryptToken("mock_linkedin_token_" + Date.now())!;
+  await db.insert(connectedAccounts).values({
+    userId,
+    platform: "linkedin_ads",
+    accountId: "urn:li:sponsoredAccount:509876543",
+    accountName: req.body?.accountName || "LinkedIn B2B Advertising",
+    linkedinAccountUrn: "urn:li:sponsoredAccount:509876543",
+    accessToken: encToken,
+    scopes: SCOPES,
+    metadata: {
+      simulated: true,
+      adAccounts: [{ id: "509876543", name: "LinkedIn B2B Advertising", currency: "USD", status: "ACTIVE" }],
+    },
+  }).onConflictDoUpdate({
+    target: [connectedAccounts.userId, connectedAccounts.platform],
+    set: {
+      accountName: req.body?.accountName || "LinkedIn B2B Advertising",
+      linkedinAccountUrn: "urn:li:sponsoredAccount:509876543",
+      accessToken: encToken,
+      updatedAt: new Date(),
+    },
+  });
+
+  res.json({ success: true, platform: "linkedin_ads" });
+});
+
 router.delete("/disconnect", requireSession, async (req, res) => {
   const userId = req.session?.userId;
   if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }

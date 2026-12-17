@@ -1,73 +1,113 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
-import { CheckCircle2, Zap, CreditCard, ExternalLink, Loader2, CheckCircle } from "lucide-react";
+import {
+  CheckCircle2, Zap, CreditCard, ExternalLink, Loader2, CheckCircle, ShieldCheck, Sparkles, HelpCircle, ArrowUpRight
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
-const PLANS = [
+interface PlanDefinition {
+  key: string;
+  label: string;
+  monthlyPrice: number;
+  annualPrice: number;
+  calls: number;
+  popular?: boolean;
+  features: string[];
+}
+
+const PLANS: PlanDefinition[] = [
   {
     key: "free",
     label: "Free",
-    price: 0,
+    monthlyPrice: 0,
+    annualPrice: 0,
     calls: 15,
-    color: "border-muted",
-    badge: "bg-slate-100 text-slate-600",
-    features: ["15 tool calls/month", "All 4 ad platforms", "MCP server access", "Community support"],
+    features: [
+      "15 tool calls / month",
+      "All 7 ad platforms (Google, Meta, LinkedIn, TikTok, Amazon, ChatGPT, Microsoft)",
+      "Standard MCP SSE transport",
+      "Community support",
+      "Looker Studio templates",
+    ],
   },
   {
     key: "plus",
     label: "Plus",
-    price: 49,
+    monthlyPrice: 49,
+    annualPrice: 39,
     calls: 150,
-    color: "border-blue-200 bg-blue-50/30",
-    badge: "bg-blue-100 text-blue-700",
     popular: true,
-    features: ["150 tool calls/month", "All 4 ad platforms", "Priority support", "Advanced analytics"],
+    features: [
+      "150 tool calls / month",
+      "All 7 ad platforms",
+      "Priority API rate limits",
+      "Wasted spend analyzer",
+      "Multi-account switching",
+      "Priority email support",
+    ],
   },
   {
     key: "pro",
     label: "Pro",
-    price: 99,
+    monthlyPrice: 99,
+    annualPrice: 79,
     calls: 600,
-    color: "border-purple-200 bg-purple-50/30",
-    badge: "bg-purple-100 text-purple-700",
-    features: ["600 tool calls/month", "All 4 ad platforms", "Priority support", "Team collaboration"],
+    features: [
+      "600 tool calls / month",
+      "All 7 ad platforms",
+      "Creative fatigue auto-detection",
+      "Cross-network budget reallocation",
+      "Custom brand rules & skills",
+      "Priority 24/7 Slack & email support",
+    ],
   },
   {
     key: "max",
     label: "Max",
-    price: 199,
+    monthlyPrice: 199,
+    annualPrice: 159,
     calls: 3000,
-    color: "border-amber-200 bg-amber-50/30",
-    badge: "bg-amber-100 text-amber-700",
-    features: ["3,000 tool calls/month", "All 4 ad platforms", "Dedicated support", "Custom limits available"],
+    features: [
+      "3,000 tool calls / month",
+      "All 7 ad platforms",
+      "Dedicated account engineer",
+      "Looker Studio custom schema builder",
+      "Unlimited scheduled brief automations",
+      "Custom SLA & enterprise invoicing",
+    ],
   },
 ];
 
-const PLAN_COLORS: Record<string, string> = {
-  free: "bg-slate-100 text-slate-600",
-  plus: "bg-blue-100 text-blue-700",
-  pro: "bg-purple-100 text-purple-700",
-  max: "bg-amber-100 text-amber-700",
+const PLAN_BADGES: Record<string, string> = {
+  free: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+  plus: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
+  pro: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
+  max: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
 };
 
 function apiFetch(path: string, opts?: RequestInit) {
-  return fetch(path, { credentials: "include", headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) }, ...opts });
+  return fetch(path, {
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) },
+    ...opts,
+  });
 }
 
 export default function BillingPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [, navigate] = useLocation();
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [loadingPortal, setLoadingPortal] = useState(false);
 
-  const params = new URLSearchParams(window.location.search);
+  const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
   const justUpgraded = params.get("upgraded") === "1";
   const upgradedPlan = params.get("plan");
 
@@ -79,7 +119,7 @@ export default function BillingPage() {
   });
 
   const usage = data?.usage ?? { used: 0, limit: 15, plan: currentPlan };
-  const usagePercent = Math.min(100, (usage.used / usage.limit) * 100);
+  const usagePercent = Math.min(100, (usage.used / (usage.limit || 1)) * 100);
   const currentPlanInfo = PLANS.find((p) => p.key === currentPlan) ?? PLANS[0];
 
   const handleCheckout = async (planKey: string) => {
@@ -89,14 +129,24 @@ export default function BillingPage() {
         method: "POST",
         body: JSON.stringify({ plan: planKey }),
       });
-      const data = await res.json();
+      const resData = await res.json();
       if (!res.ok) {
-        toast({ title: "Checkout error", description: data.error ?? "Could not start checkout.", variant: "destructive" });
+        toast({
+          title: "Checkout Error",
+          description: resData.error ?? "Could not initiate checkout.",
+          variant: "destructive",
+        });
         return;
       }
-      if (data.url) window.location.href = data.url;
+      if (resData.url) {
+        window.location.href = resData.url;
+      }
     } catch {
-      toast({ title: "Network error", description: "Could not connect. Please try again.", variant: "destructive" });
+      toast({
+        title: "Network Error",
+        description: "Could not connect to payment processor. Please try again.",
+        variant: "destructive",
+      });
     } finally {
       setLoadingPlan(null);
     }
@@ -106,67 +156,95 @@ export default function BillingPage() {
     setLoadingPortal(true);
     try {
       const res = await apiFetch("/api/payments/portal");
-      const data = await res.json();
+      const resData = await res.json();
       if (!res.ok) {
-        toast({ title: "Portal error", description: data.error ?? "Could not open billing portal.", variant: "destructive" });
+        toast({
+          title: "Billing Portal Error",
+          description: resData.error ?? "Could not open billing portal.",
+          variant: "destructive",
+        });
         return;
       }
-      if (data.url) window.location.href = data.url;
+      if (resData.url) {
+        window.location.href = resData.url;
+      }
     } catch {
-      toast({ title: "Network error", description: "Could not connect. Please try again.", variant: "destructive" });
+      toast({
+        title: "Network Error",
+        description: "Could not connect to billing portal.",
+        variant: "destructive",
+      });
     } finally {
       setLoadingPortal(false);
     }
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold">Billing</h1>
-        <p className="text-sm text-muted-foreground mt-1">Manage your subscription and view plan details.</p>
+    <div className="w-full space-y-8 pb-24 min-w-0">
+      {/* Header */}
+      <div className="border-b pb-5">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-lg bg-blue-600/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+            <CreditCard className="w-4 h-4" />
+          </div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+            Subscription &amp; Billing
+          </h1>
+          <Badge variant="outline" className="text-xs font-medium border-emerald-200 text-emerald-700 bg-emerald-50/50">
+            Active Tier: {currentPlanInfo.label}
+          </Badge>
+        </div>
+        <p className="text-sm text-muted-foreground mt-1.5 max-w-2xl">
+          Scale your advertising workflows across 7 ad networks with predictable, transparent monthly quotas.
+        </p>
       </div>
 
       {justUpgraded && (
-        <div className="flex items-center gap-3 p-4 bg-green-50 border border-green-200 rounded-xl text-green-800">
-          <CheckCircle className="w-5 h-5 text-green-600 shrink-0" />
-          <div>
-            <p className="font-medium">Upgrade successful!</p>
-            <p className="text-sm text-green-700">
-              Welcome to {upgradedPlan ? PLANS.find((p) => p.key === upgradedPlan)?.label ?? upgradedPlan : "your new plan"}.
-              Your tool call limit has been updated.
+        <div className="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200/80 rounded-2xl text-emerald-900 shadow-xs">
+          <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+          <div className="text-xs sm:text-sm">
+            <p className="font-semibold">Upgrade successful!</p>
+            <p className="text-emerald-700 mt-0.5">
+              Welcome to the {upgradedPlan ? PLANS.find((p) => p.key === upgradedPlan)?.label ?? upgradedPlan : "new"} tier. Your tool call limit has been increased.
             </p>
           </div>
         </div>
       )}
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <CreditCard className="w-4 h-4" />
-            Current Plan
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-3 flex-wrap">
-              <Badge className={cn("capitalize text-sm px-3 py-1", PLAN_COLORS[currentPlan])}>
-                {currentPlanInfo.label}
-              </Badge>
-              <span className="text-muted-foreground text-sm">
-                {currentPlanInfo.price === 0 ? "Free forever" : `$${currentPlanInfo.price}/month`}
-              </span>
+      {/* Current Plan Overview Card */}
+      <Card className="shadow-xs border-zinc-200/80 dark:border-zinc-800 bg-gradient-to-br from-white via-white to-zinc-50/50 dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950">
+        <CardHeader className="pb-3 border-b">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-base font-semibold">Active Subscription</CardTitle>
+                <Badge className={cn("text-xs font-semibold px-2.5 py-0.5 rounded-full border-0", PLAN_BADGES[currentPlan])}>
+                  {currentPlanInfo.label} Plan
+                </Badge>
+              </div>
+              <CardDescription className="text-xs mt-1">
+                {currentPlanInfo.monthlyPrice === 0
+                  ? "Free Developer Tier · 15 tool calls / month"
+                  : `$${currentPlanInfo.monthlyPrice} / month · Billed monthly`}
+              </CardDescription>
             </div>
-            <div className="flex gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
               {currentPlan !== "free" && (
-                <Button size="sm" variant="outline" onClick={handlePortal} disabled={loadingPortal} className="gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handlePortal}
+                  disabled={loadingPortal}
+                  className="h-8 text-xs gap-1.5"
+                >
                   {loadingPortal ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
-                  Manage subscription
+                  Manage in Stripe Portal
                 </Button>
               )}
               {currentPlan !== "max" && (
                 <Button
                   size="sm"
-                  className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
+                  className="h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white gap-1.5 shadow-xs"
                   onClick={() => {
                     const next = currentPlan === "free" ? "plus" : currentPlan === "plus" ? "pro" : "max";
                     handleCheckout(next);
@@ -174,83 +252,180 @@ export default function BillingPage() {
                   disabled={!!loadingPlan}
                 >
                   {loadingPlan ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-                  Upgrade Plan
+                  Upgrade Tier
                 </Button>
               )}
             </div>
           </div>
-
+        </CardHeader>
+        <CardContent className="pt-5 space-y-4">
+          {/* Progress bar */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">Tool calls used this month</span>
-              <span className="font-medium">{usage.used} / {usage.limit}</span>
+            <div className="flex items-center justify-between text-xs font-medium">
+              <span className="text-muted-foreground">Monthly Tool Quota Consumption</span>
+              <span className="font-semibold text-foreground">
+                {usage.used.toLocaleString()} / {usage.limit.toLocaleString()} calls used ({usagePercent.toFixed(0)}%)
+              </span>
             </div>
-            <div className="h-2 bg-muted rounded-full overflow-hidden">
+            <div className="h-2.5 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden p-0.5">
               <div
-                className={cn("h-full rounded-full transition-all", usagePercent > 80 ? "bg-amber-500" : "bg-blue-600")}
-                style={{ width: `${usagePercent}%` }}
+                className={cn(
+                  "h-full rounded-full transition-all duration-500",
+                  usagePercent > 85 ? "bg-amber-500" : "bg-blue-600"
+                )}
+                style={{ width: `${Math.max(2, usagePercent)}%` }}
               />
             </div>
-            {usagePercent > 80 && (
-              <p className="text-amber-600 text-xs flex items-center gap-1">
-                Running low on calls. Consider upgrading.
+            {usagePercent > 85 && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                Approaching monthly limit. Upgrade tier to prevent tool rate limits.
               </p>
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2 pt-2">
-            {currentPlanInfo.features.map((f) => (
-              <div key={f} className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                <CheckCircle2 className="w-3.5 h-3.5 text-green-500 shrink-0" />
-                {f}
+          {/* Included Features */}
+          <div className="pt-2 border-t grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 text-xs text-muted-foreground">
+            {currentPlanInfo.features.map((feat, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>{feat}</span>
               </div>
             ))}
           </div>
         </CardContent>
       </Card>
 
+      {/* All Plans Section */}
       <div>
-        <h2 className="text-lg font-semibold mb-4">All Plans</h2>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Compare All Plans</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              All plans include complete access to 253 tools across all 7 advertising networks.
+            </p>
+          </div>
+
+          {/* Billing Cycle Toggle */}
+          <div className="flex items-center gap-2 self-start sm:self-auto bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl text-xs">
+            <button
+              onClick={() => setBillingCycle("monthly")}
+              className={cn(
+                "px-3 py-1.5 rounded-lg font-medium transition-all",
+                billingCycle === "monthly"
+                  ? "bg-white dark:bg-zinc-900 text-foreground shadow-xs font-semibold"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setBillingCycle("annual")}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all",
+                billingCycle === "annual"
+                  ? "bg-white dark:bg-zinc-900 text-foreground shadow-xs font-semibold"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              Annual
+              <span className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+                Save 20%
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {PLANS.map((plan) => {
             const isCurrent = currentPlan === plan.key;
+            const price = billingCycle === "annual" ? plan.annualPrice : plan.monthlyPrice;
             const isLoading = loadingPlan === plan.key;
-            const isDowngrade = PLANS.indexOf(plan) < PLANS.findIndex((p) => p.key === currentPlan);
+            const isDowngrade =
+              PLANS.findIndex((p) => p.key === plan.key) < PLANS.findIndex((p) => p.key === currentPlan);
+
             return (
-              <Card key={plan.key} className={cn("border transition-all", isCurrent ? "border-blue-300 bg-blue-50/20" : plan.color)}>
-                <CardContent className="pt-4 pb-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2">
-                      <Badge className={cn("capitalize text-xs", plan.badge)}>{plan.label}</Badge>
-                      {plan.popular && <span className="text-[10px] font-medium text-blue-600 uppercase tracking-wider">Popular</span>}
-                      {isCurrent && <span className="text-[10px] font-medium text-green-600 uppercase tracking-wider">✓ Current</span>}
-                    </div>
-                    <span className="text-lg font-bold">{plan.price === 0 ? "Free" : `$${plan.price}/mo`}</span>
+              <Card
+                key={plan.key}
+                className={cn(
+                  "relative flex flex-col justify-between transition-all duration-200 border-zinc-200/80 dark:border-zinc-800",
+                  plan.popular && "border-blue-500 dark:border-blue-500 shadow-md ring-1 ring-blue-500/20",
+                  isCurrent && "bg-blue-50/20 dark:bg-blue-950/10 border-blue-300 dark:border-blue-800"
+                )}
+              >
+                {plan.popular && (
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                    <span className="bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-xs">
+                      Most Popular
+                    </span>
                   </div>
-                  <p className="text-xs text-blue-600 font-medium mb-2">{plan.calls.toLocaleString()} tool calls/month</p>
-                  <ul className="space-y-1 mb-4">
-                    {plan.features.map((f) => (
-                      <li key={f} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <CheckCircle2 className="w-3 h-3 text-green-500 shrink-0" />{f}
+                )}
+
+                <CardHeader className="pb-3 pt-5">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base font-semibold">{plan.label}</CardTitle>
+                    {isCurrent && (
+                      <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 rounded-full px-2 py-0.5">
+                        Current
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-3">
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-3xl font-extrabold tracking-tight">
+                        {price === 0 ? "Free" : `$${price}`}
+                      </span>
+                      {price > 0 && (
+                        <span className="text-xs text-muted-foreground font-medium">/ month</span>
+                      )}
+                    </div>
+                    <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mt-1">
+                      {plan.calls.toLocaleString()} MCP tool calls / mo
+                    </p>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="pt-0 flex-1 flex flex-col justify-between">
+                  <ul className="space-y-2 mb-6 border-t pt-4 text-xs text-muted-foreground">
+                    {plan.features.map((feat, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        <span className="leading-tight">{feat}</span>
                       </li>
                     ))}
                   </ul>
-                  {isCurrent ? (
-                    <Button size="sm" variant="outline" className="w-full" disabled>Current plan</Button>
-                  ) : plan.key === "free" ? (
-                    <Button size="sm" variant="outline" className="w-full" disabled={isDowngrade}>
-                      {isDowngrade ? "Cancel subscription to downgrade" : "Get started free"}
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      className={cn("w-full", isDowngrade ? "bg-muted text-muted-foreground" : "bg-blue-600 hover:bg-blue-700 text-white")}
-                      disabled={isLoading || isDowngrade}
-                      onClick={() => handleCheckout(plan.key)}
-                    >
-                      {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : isDowngrade ? "Downgrade via portal" : `Upgrade to ${plan.label}`}
-                    </Button>
-                  )}
+
+                  <div>
+                    {isCurrent ? (
+                      <Button variant="outline" size="sm" className="w-full text-xs font-semibold" disabled>
+                        Active Plan
+                      </Button>
+                    ) : plan.key === "free" ? (
+                      <Button variant="outline" size="sm" className="w-full text-xs font-semibold" disabled={isDowngrade}>
+                        {isDowngrade ? "Downgrade via Portal" : "Free Forever"}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        className={cn(
+                          "w-full text-xs font-semibold shadow-xs",
+                          plan.popular
+                            ? "bg-blue-600 hover:bg-blue-700 text-white"
+                            : "bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900"
+                        )}
+                        disabled={isLoading || isDowngrade}
+                        onClick={() => handleCheckout(plan.key)}
+                      >
+                        {isLoading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : isDowngrade ? (
+                          "Downgrade in Portal"
+                        ) : (
+                          `Upgrade to ${plan.label}`
+                        )}
+                      </Button>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             );
@@ -258,15 +433,22 @@ export default function BillingPage() {
         </div>
       </div>
 
-      <Card>
-        <CardContent className="pt-4 pb-4">
-          <p className="text-sm text-muted-foreground">
-            Need to cancel or manage payment methods?{" "}
-            <button className="text-blue-600 hover:underline font-medium" onClick={handlePortal} disabled={loadingPortal}>
-              {loadingPortal ? "Opening portal…" : "Open billing portal"}
-            </button>
-            {" "}— powered by Stripe.
-          </p>
+      {/* Security & Payment Provider Footer */}
+      <Card className="border-dashed bg-zinc-50/50 dark:bg-zinc-900/30 text-xs text-muted-foreground">
+        <CardContent className="py-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              Enterprise grade billing powered by <strong>Stripe</strong> &amp; <strong>Razorpay</strong>. 256-bit SSL encryption. Cancel anytime.
+            </span>
+          </div>
+          <button
+            onClick={handlePortal}
+            disabled={loadingPortal}
+            className="text-blue-600 hover:underline font-medium inline-flex items-center gap-1 shrink-0"
+          >
+            Open Self-Service Portal <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
         </CardContent>
       </Card>
     </div>

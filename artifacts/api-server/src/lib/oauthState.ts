@@ -1,7 +1,14 @@
 import { randomBytes } from "crypto";
 import type { Request } from "express";
 
-type Platform = "google_ads" | "meta_ads" | "linkedin_ads" | "tiktok_ads";
+type Platform =
+  | "google_ads"
+  | "meta_ads"
+  | "linkedin_ads"
+  | "tiktok_ads"
+  | "amazon_ads"
+  | "chatgpt_ads"
+  | "microsoft_ads";
 
 interface OAuthStateBag {
   [platform: string]: { state: string; createdAt: number } | undefined;

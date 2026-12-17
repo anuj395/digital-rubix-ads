@@ -7,25 +7,10 @@ import { createToolCatalog } from "../mcp/server.js";
 import { requireSession } from "../middlewares/sessionAuth.js";
 import { randomUUID } from "crypto";
 import { encryptToken } from "../lib/tokenCrypto.js";
+import { DEFAULT_PLAN_LIMITS, DEFAULT_PLAN_PRICES, getPlanLimits, getPlanPrices } from "../lib/plans.js";
+import { deleteUserAndData } from "../lib/deleteUser.js";
 
 const router = Router();
-
-const DEFAULT_PLAN_PRICES: Record<string, number> = { free: 0, plus: 49, pro: 99, max: 199 };
-const DEFAULT_PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
-
-async function getPlanPrices(): Promise<Record<string, number>> {
-  try {
-    const [row] = await db.select().from(platformSettings).where(eq(platformSettings.key, "plan_prices")).limit(1);
-    return row ? JSON.parse(row.value) : DEFAULT_PLAN_PRICES;
-  } catch { return DEFAULT_PLAN_PRICES; }
-}
-
-async function getPlanLimits(): Promise<Record<string, number>> {
-  try {
-    const [row] = await db.select().from(platformSettings).where(eq(platformSettings.key, "plan_limits")).limit(1);
-    return row ? JSON.parse(row.value) : DEFAULT_PLAN_LIMITS;
-  } catch { return DEFAULT_PLAN_LIMITS; }
-}
 
 const PLAN_LIMITS = DEFAULT_PLAN_LIMITS;
 const PLAN_PRICES = DEFAULT_PLAN_PRICES;
@@ -62,7 +47,9 @@ router.get("/stats", ...adminOnly, async (_req, res) => {
   const toolCallsByStatus = await db.select({ status: toolCalls.status, count: count() })
     .from(toolCalls).where(gte(toolCalls.createdAt, monthStart)).groupBy(toolCalls.status);
 
-  const mrr = planBreakdown.reduce((sum, row) => sum + (PLAN_PRICES[row.plan] ?? 0) * Number(row.count), 0);
+  const planPrices = await getPlanPrices();
+  const planLimits = await getPlanLimits();
+  const mrr = planBreakdown.reduce((sum, row) => sum + (planPrices[row.plan] ?? 0) * Number(row.count), 0);
 
   res.json({
     overview: {
@@ -74,7 +61,7 @@ router.get("/stats", ...adminOnly, async (_req, res) => {
       totalConnections: Number(totalConnections.count),
       estimatedMrr: mrr,
     },
-    planBreakdown: planBreakdown.map((r) => ({ plan: r.plan, count: Number(r.count), limit: PLAN_LIMITS[r.plan] })),
+    planBreakdown: planBreakdown.map((r) => ({ plan: r.plan, count: Number(r.count), limit: planLimits[r.plan] })),
     platformBreakdown: platformBreakdown.map((r) => ({ platform: r.platform, count: Number(r.count) })),
     toolCallsByPlatform: toolCallsByPlatform.map((r) => ({ platform: r.platform ?? "unknown", count: Number(r.count) })),
     toolCallsByStatus: toolCallsByStatus.map((r) => ({ status: r.status, count: Number(r.count) })),
@@ -125,6 +112,7 @@ router.get("/users", ...adminOnly, async (req, res) => {
   const [total] = await db.select({ count: count() }).from(users)
     .where(search ? like(users.email, `%${search}%`) : undefined);
 
+  const planLimits = await getPlanLimits();
   res.json({
     users: userList.map((u) => ({
       ...u,
@@ -132,7 +120,7 @@ router.get("/users", ...adminOnly, async (req, res) => {
       connectedPlatforms: connectionsByUser[u.id] ?? [],
       apiKeyCount: keysByUser[u.id] ?? 0,
       toolCallsThisMonth: callsByUser[u.id] ?? 0,
-      limit: PLAN_LIMITS[u.plan],
+      limit: planLimits[u.plan] ?? PLAN_LIMITS[u.plan],
     })),
     total: Number(total.count),
     limit,
@@ -170,10 +158,7 @@ router.patch("/users/:id/password", ...adminOnly, async (req, res) => {
 
 router.delete("/users/:id", ...adminOnly, async (req, res) => {
   const userId = String(req.params.id);
-  await db.delete(toolCalls).where(eq(toolCalls.userId, userId));
-  await db.delete(apiKeys).where(eq(apiKeys.userId, userId));
-  await db.delete(connectedAccounts).where(eq(connectedAccounts.userId, userId));
-  await db.delete(users).where(eq(users.id, userId));
+  await deleteUserAndData(userId);
   res.json({ success: true });
 });
 
@@ -232,18 +217,17 @@ router.get("/payments", ...adminOnly, async (_req, res) => {
     .orderBy(desc(users.createdAt))
     .limit(20);
 
-  const mrr = planBreakdown.reduce((sum, r) => sum + (PLAN_PRICES[r.plan] ?? 0) * Number(r.count), 0);
-  const lastMrr = lastMonthBreakdown.reduce((sum, r) => sum + (PLAN_PRICES[r.plan] ?? 0) * Number(r.count), 0);
-
-  const planPrices = PLAN_PRICES;
-  const planLimits = PLAN_LIMITS;
+  const planPrices = await getPlanPrices();
+  const planLimits = await getPlanLimits();
+  const mrr = planBreakdown.reduce((sum, r) => sum + (planPrices[r.plan] ?? 0) * Number(r.count), 0);
+  const lastMrr = lastMonthBreakdown.reduce((sum, r) => sum + (planPrices[r.plan] ?? 0) * Number(r.count), 0);
 
   res.json({
     mrr, lastMrr, arr: mrr * 12,
     planBreakdown: planBreakdown.map((r) => ({
       plan: r.plan, count: Number(r.count),
-      revenue: (PLAN_PRICES[r.plan] ?? 0) * Number(r.count),
-      price: PLAN_PRICES[r.plan] ?? 0,
+      revenue: (planPrices[r.plan] ?? 0) * Number(r.count),
+      price: planPrices[r.plan] ?? 0,
     })),
     paidUsers,
     recentSignups,
@@ -428,6 +412,36 @@ router.get("/integrations", ...adminOnly, (_req, res) => {
         note: "Register a TikTok for Business app. Apply for Marketing API access. Set redirect URL in App Settings.",
         extraSteps: ["Apply for TikTok Marketing API access (may take a few days)", "Add redirect URL in TikTok Business Center app settings"],
       },
+      amazon_ads: {
+        name: "Amazon Ads",
+        configured: bool("AMAZON_ADS_CLIENT_ID") && bool("AMAZON_ADS_CLIENT_SECRET"),
+        envVars: ["AMAZON_ADS_CLIENT_ID", "AMAZON_ADS_CLIENT_SECRET"],
+        callbackUrl: `${BASE}/api/oauth/amazon/callback`,
+        consoleUrl: "https://advertising.amazon.com/",
+        sharedWithSocial: false,
+        note: "Register an Amazon Ads developer account. Create an LWA (Login with Amazon) application and request campaign management scopes.",
+        extraSteps: ["Register on Amazon Advertising developer portal", "Configure LWA Security Profile with the callback URL above"],
+      },
+      microsoft_ads: {
+        name: "Microsoft Advertising",
+        configured: bool("MICROSOFT_ADS_CLIENT_ID") && bool("MICROSOFT_ADS_CLIENT_SECRET"),
+        envVars: ["MICROSOFT_ADS_CLIENT_ID", "MICROSOFT_ADS_CLIENT_SECRET"],
+        callbackUrl: `${BASE}/api/oauth/microsoft/callback`,
+        consoleUrl: "https://ads.microsoft.com/",
+        sharedWithSocial: false,
+        note: "Register Azure AD / Entra ID app. Add Microsoft Advertising API permission with offline_access.",
+        extraSteps: ["Create Entra ID multi-tenant application", "Add ads.microsoft.com scope and OAuth redirect URI"],
+      },
+      chatgpt_ads: {
+        name: "ChatGPT Ads & Citations",
+        configured: bool("OPENAI_API_KEY"),
+        envVars: ["OPENAI_API_KEY"],
+        callbackUrl: `${BASE}/api/oauth/chatgpt/connect`,
+        consoleUrl: "https://platform.openai.com/",
+        sharedWithSocial: false,
+        note: "Connect OpenAI credentials to manage sponsored prompts and citation card placements.",
+        extraSteps: ["Create OpenAI API key with model permissions"],
+      },
     },
     payments: {
       stripe: {
@@ -601,6 +615,9 @@ router.get("/api-health", ...adminOnly, async (_req, res) => {
     { platform: "meta_ads", name: "Meta Ads", endpoint: "https://graph.facebook.com/v25.0/", requiredEnv: "META_APP_ID" },
     { platform: "linkedin_ads", name: "LinkedIn Ads", endpoint: "https://api.linkedin.com/v2/", requiredEnv: "LINKEDIN_CLIENT_ID" },
     { platform: "tiktok_ads", name: "TikTok Ads", endpoint: "https://business-api.tiktok.com/open_api/v1.3/", requiredEnv: "TIKTOK_APP_ID" },
+    { platform: "amazon_ads", name: "Amazon Ads", endpoint: "https://advertising-api.amazon.com", requiredEnv: "AMAZON_ADS_CLIENT_ID" },
+    { platform: "microsoft_ads", name: "Microsoft Advertising", endpoint: "https://ads.microsoft.com", requiredEnv: "MICROSOFT_ADS_CLIENT_ID" },
+    { platform: "chatgpt_ads", name: "ChatGPT Ads", endpoint: "https://api.openai.com/v1", requiredEnv: "OPENAI_API_KEY" },
   ];
 
   const now = new Date();

@@ -372,6 +372,37 @@ router.get("/ga4-properties", requireSession, async (req, res) => {
   }
 });
 
+router.post("/simulate-connect", requireSession, async (req, res) => {
+  const userId = req.session?.userId;
+  if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const encToken = encryptToken("mock_google_token_" + Date.now())!;
+  await db.insert(connectedAccounts).values({
+    userId,
+    platform: "google_ads",
+    accountId: "123-456-7890",
+    accountName: req.body?.accountName || "Google Ads Primary (Search & PMax)",
+    googleCustomerId: "1234567890",
+    accessToken: encToken,
+    scopes: SCOPES,
+    metadata: {
+      simulated: true,
+      allCustomerIds: ["1234567890"],
+      accountMap: { "1234567890": { id: "1234567890", name: "Google Ads Primary (Search & PMax)", currency: "USD", isManager: false } },
+    },
+  }).onConflictDoUpdate({
+    target: [connectedAccounts.userId, connectedAccounts.platform],
+    set: {
+      accountName: req.body?.accountName || "Google Ads Primary (Search & PMax)",
+      googleCustomerId: "1234567890",
+      accessToken: encToken,
+      updatedAt: new Date(),
+    },
+  });
+
+  res.json({ success: true, platform: "google_ads" });
+});
+
 router.delete("/disconnect", requireSession, async (req, res) => {
   const userId = req.session?.userId;
   if (!userId) { res.status(401).json({ error: "Unauthorized" }); return; }

@@ -79,14 +79,25 @@ export async function seedDemoData() {
   }
 
   // Seed connected accounts
-  const platformPool: Array<"google_ads" | "meta_ads" | "linkedin_ads" | "tiktok_ads"> = [
-    "google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"
+  const platformPool: Array<
+    | "google_ads"
+    | "meta_ads"
+    | "linkedin_ads"
+    | "tiktok_ads"
+    | "amazon_ads"
+    | "microsoft_ads"
+    | "chatgpt_ads"
+  > = [
+    "google_ads", "meta_ads", "linkedin_ads", "tiktok_ads", "amazon_ads", "microsoft_ads", "chatgpt_ads"
   ];
   const platformNames: Record<string, string[]> = {
     google_ads: ["TechCorp — Main", "Brand Q4 2024", "Growth Account"],
     meta_ads: ["Sarah's Business Page", "Marcus Media", "Priya Ads"],
     linkedin_ads: ["B2B Pipeline", "Recruitment Drive"],
     tiktok_ads: ["TikTok Performance", "TikTok Scale"],
+    amazon_ads: ["Amazon Sponsored Products Store", "Amazon Brand Showcase"],
+    microsoft_ads: ["Microsoft Bing Search Primary", "Bing Audience Network"],
+    chatgpt_ads: ["ChatGPT Direct Inquiries", "ChatGPT Sponsored Unit"],
   };
 
   for (const { id: userId } of createdUserIds.slice(0, 5)) {

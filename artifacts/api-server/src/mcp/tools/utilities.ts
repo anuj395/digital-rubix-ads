@@ -4,8 +4,7 @@ import { db } from "@workspace/db";
 import { connectedAccounts, users, toolCalls, userSkills } from "@workspace/db";
 import { eq, desc, gte, and } from "drizzle-orm";
 import type { AuthContext } from "../server.js";
-
-const PLAN_LIMITS: Record<string, number> = { free: 15, plus: 150, pro: 600, max: 3000 };
+import { getPlanLimits } from "../../lib/plans.js";
 
 export function registerUtilityTools(server: McpServer, auth: AuthContext) {
   server.tool(
@@ -21,7 +20,15 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
           tokenExpiresAt: connectedAccounts.tokenExpiresAt,
         }).from(connectedAccounts).where(eq(connectedAccounts.userId, auth.userId));
 
-        const platforms = ["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"];
+        const platforms = [
+          "google_ads",
+          "meta_ads",
+          "linkedin_ads",
+          "tiktok_ads",
+          "amazon_ads",
+          "microsoft_ads",
+          "chatgpt_ads",
+        ];
         const status = platforms.map(p => {
           const conn = accounts.find(a => a.platform === p);
           const expired = conn?.tokenExpiresAt ? new Date(conn.tokenExpiresAt) < new Date() : false;
@@ -57,7 +64,8 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
 
         if (!user) return { content: [{ type: "text" as const, text: "User not found." }], isError: true };
 
-        const limit = PLAN_LIMITS[user.plan] ?? 15;
+        const planLimits = await getPlanLimits();
+        const limit = planLimits[user.plan] ?? 15;
         const used = user.toolCallsUsed ?? 0;
         const remaining = Math.max(0, limit - used);
         const pct = Math.round((used / limit) * 100);
@@ -202,7 +210,7 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
     "Get industry benchmark data for key advertising metrics — CTR, CPC, CPA, ROAS, and conversion rates. Use this to evaluate whether your campaigns are outperforming or underperforming for your industry.",
     {
       industry: z.string().optional().describe("Industry to get benchmarks for e.g. 'E-commerce', 'SaaS', 'Real Estate', 'Healthcare', 'Education', 'Finance', 'Travel', 'Retail'. Defaults to your saved business profile industry."),
-      platform: z.enum(["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads", "all"]).optional().describe("Platform to get benchmarks for (default: all)"),
+      platform: z.enum(["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads", "amazon_ads", "microsoft_ads", "chatgpt_ads", "all"]).optional().describe("Platform to get benchmarks for (default: all)"),
     },
     async ({ industry, platform = "all" }) => {
       try {
@@ -265,18 +273,24 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
           platform_status: connectedPlatforms.map(p => ({
             platform: p,
             account: accounts.find(a => a.platform === p)?.accountName,
-            conversion_setup_tools: {
+            conversion_setup_tools: ({
               google_ads: ["google_get_campaign_structure (check conversion actions)", "google_keyword_suggestions (conversion intent keywords)"],
               meta_ads: ["meta_list_campaigns (check optimization_goal)", "meta_create_custom_audience (pixel-based retargeting)"],
               linkedin_ads: ["linkedin_list_conversions (check active conversions)"],
               tiktok_ads: ["tiktok_get_reports (check conversions column)"],
-            }[p] ?? [],
-            recommended_actions: {
+              amazon_ads: ["amazon_get_performance (check orders & ACOS)", "amazon_search_terms_report (sales & conversion rate)"],
+              microsoft_ads: ["microsoft_get_performance (check conversions & CPA)"],
+              chatgpt_ads: ["chatgpt_get_performance (check assisted conversions)"],
+            } as Record<string, string[]>)[p] ?? [],
+            recommended_actions: ({
               google_ads: ["Call google_get_campaign_structure to verify conversion actions exist", "Ensure campaigns use CONVERSIONS as goal, not CLICKS", "Check that all ad groups have conversion-optimized keywords"],
               meta_ads: ["Verify Meta Pixel is installed on your website", "Check that ad sets have purchase/lead as optimization goal", "Create custom audiences from website visitors for retargeting"],
               linkedin_ads: ["Call linkedin_list_conversions to verify tracking", "Enable Insight Tag on your website", "Set campaign objective to LEAD_GENERATION or WEBSITE_CONVERSIONS"],
               tiktok_ads: ["Install TikTok Pixel on your website", "Set optimization goal to CONVERT in ad groups", "Check tiktok_get_reports — if conversions=0, pixel may not be firing"],
-            }[p] ?? ["Check conversion tracking in platform UI"],
+              amazon_ads: ["Monitor ACOS targets and optimize bids on converting keywords", "Add negative keywords to eliminate wasted spend on non-converting search queries"],
+              microsoft_ads: ["Verify UET tag is firing across conversion pages", "Import top Google Search campaigns into Bing Ads for quick scale"],
+              chatgpt_ads: ["Track citation clicks and assist rates in high-intent buyer research prompts"],
+            } as Record<string, string[]>)[p] ?? ["Check conversion tracking in platform UI"],
           })),
           unconnected_platforms: (["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"] as const).filter(p => !(connectedPlatforms as string[]).includes(p)).map(p => ({ platform: p, action: `Connect at digitalrubix.co/connections to enable ${p.replace("_", " ")} tracking` })),
           summary: connectedPlatforms.length === 0
@@ -376,6 +390,105 @@ export function registerUtilityTools(server: McpServer, auth: AuthContext) {
         return { content: [{ type: "text" as const, text: JSON.stringify({ message: `Monitor ${monitorId} deleted.`, remaining_monitors: filtered.length }) }] };
       } catch (e: any) {
         return { content: [{ type: "text" as const, text: `Error deleting monitor: ${e?.message}` }], isError: true };
+      }
+    }
+  );
+
+  server.tool(
+    "get_monitor_alerts",
+    "Evaluate your configured performance monitors and return alert status. Optionally pass fetched metrics per platform (e.g. { google_ads: { cpa: 120, roas: 1.8 } }) to evaluate thresholds directly; otherwise returns connection health and the analytics tools to fetch live metrics.",
+    {
+      platform: z.enum(["google_ads", "meta_ads", "linkedin_ads", "tiktok_ads"]).optional().describe("Optional platform filter"),
+      metrics: z.record(z.string(), z.record(z.string(), z.number())).optional().describe("Optional observed metrics map keyed by platform, e.g. { google_ads: { cpa: 125, roas: 1.5 } }"),
+    },
+    async ({ platform, metrics }) => {
+      try {
+        const [user] = await db.select({ metadata: users.metadata }).from(users).where(eq(users.id, auth.userId)).limit(1);
+        const allMonitors: any[] = ((user?.metadata as any)?.monitors ?? []).filter((m: any) => m.active !== false);
+        const monitors = platform ? allMonitors.filter((m: any) => m.platform === platform) : allMonitors;
+
+        if (monitors.length === 0) {
+          return {
+            content: [{
+              type: "text" as const,
+              text: JSON.stringify({
+                total_monitors: 0,
+                triggered_alerts: [],
+                message: "No active monitors found. Use create_monitor to set performance thresholds.",
+              }, null, 2),
+            }],
+          };
+        }
+
+        const accounts = await db.select({
+          platform: connectedAccounts.platform,
+          accountName: connectedAccounts.accountName,
+          tokenExpiresAt: connectedAccounts.tokenExpiresAt,
+        }).from(connectedAccounts).where(eq(connectedAccounts.userId, auth.userId));
+
+        const analyticsToolByPlatform: Record<string, string> = {
+          google_ads: "google_get_performance",
+          meta_ads: "meta_get_insights",
+          linkedin_ads: "linkedin_get_analytics",
+          tiktok_ads: "tiktok_get_reports",
+        };
+
+        const now = new Date();
+        const evaluations = monitors.map((m: any) => {
+          const conn = accounts.find((a) => a.platform === m.platform);
+          const tokenExpired = conn?.tokenExpiresAt ? new Date(conn.tokenExpiresAt) < now : false;
+          if (!conn) {
+            return { monitor_id: m.id, name: m.name, platform: m.platform, status: "disconnected", triggered: false, note: "Platform is not connected." };
+          }
+          if (tokenExpired) {
+            return { monitor_id: m.id, name: m.name, platform: m.platform, status: "token_expired", triggered: false, note: "OAuth token expired — reconnect platform." };
+          }
+
+          const observed = metrics?.[m.platform]?.[m.metric];
+          if (typeof observed !== "number") {
+            return {
+              monitor_id: m.id,
+              name: m.name,
+              platform: m.platform,
+              metric: m.metric,
+              condition: m.condition,
+              threshold: m.threshold,
+              status: "needs_metrics",
+              triggered: false,
+              next_step: `Call ${analyticsToolByPlatform[m.platform] ?? "platform analytics"} and pass { "${m.platform}": { "${m.metric}": <value> } } to get_monitor_alerts to evaluate.`,
+            };
+          }
+
+          const triggered = m.condition === "above" ? observed > m.threshold : observed < m.threshold;
+          return {
+            monitor_id: m.id,
+            name: m.name,
+            platform: m.platform,
+            metric: m.metric,
+            condition: m.condition,
+            threshold: m.threshold,
+            observed,
+            status: triggered ? "ALERT_TRIGGERED" : "ok",
+            triggered,
+            alert_note: triggered ? (m.alertNote ?? `${m.metric} (${observed}) is ${m.condition} ${m.threshold}`) : null,
+          };
+        });
+
+        const triggeredAlerts = evaluations.filter((e) => e.triggered);
+        return {
+          content: [{
+            type: "text" as const,
+            text: JSON.stringify({
+              checked_at: now.toISOString(),
+              total_monitors: evaluations.length,
+              triggered_count: triggeredAlerts.length,
+              triggered_alerts: triggeredAlerts,
+              evaluations,
+            }, null, 2),
+          }],
+        };
+      } catch (e: any) {
+        return { content: [{ type: "text" as const, text: `Error checking monitor alerts: ${e?.message}` }], isError: true };
       }
     }
   );

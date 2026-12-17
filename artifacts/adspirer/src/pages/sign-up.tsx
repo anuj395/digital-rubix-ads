@@ -4,7 +4,8 @@ import { useAuth } from "@/context/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Zap, Eye, EyeOff, CheckCircle2, AlertCircle } from "lucide-react";
+import { Zap, Eye, EyeOff, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
+import { DigitalRubixLogo } from "@/components/digital-rubix-logo";
 
 function GoogleIcon() {
   return (
@@ -34,8 +35,8 @@ function LinkedInIcon() {
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  google_not_configured: "Google sign-in is not configured yet.",
-  google_failed: "Google sign-in failed. Please try again.",
+  google_not_configured: "Google sign-in is not configured yet. Please sign up with email.",
+  google_failed: "Google sign-in failed. Please try again or use email.",
   facebook_not_configured: "Facebook sign-in is not configured yet.",
   facebook_failed: "Facebook sign-in failed. Please try again.",
   linkedin_not_configured: "LinkedIn sign-in is not configured yet.",
@@ -53,7 +54,7 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
     const errKey = params.get("error");
     if (errKey && ERROR_MESSAGES[errKey]) setError(ERROR_MESSAGES[errKey]);
   }, []);
@@ -66,102 +67,123 @@ export default function SignUpPage() {
     e.preventDefault();
     setError("");
     if (password.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError("Password must be at least 8 characters long.");
       return;
     }
     setLoading(true);
     try {
       await signUp(email, password, name || undefined);
-      setLocation("/dashboard");
+      setLocation("/onboarding");
     } catch (err: any) {
-      setError(err.message ?? "Sign up failed");
+      setError(err.message ?? "Registration failed. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-sm">
+        {/* Brand Logo */}
         <div className="flex justify-center mb-8">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center">
-              <Zap className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <span className="font-bold text-base leading-tight block">Digital Rubix</span>
-              <span className="text-xs text-gray-500 leading-tight block">Ads Campaigns</span>
-            </div>
+          <Link href="/" className="group">
+            <DigitalRubixLogo size="lg" />
           </Link>
         </div>
 
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-8">
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-1">Create your account</h1>
-          <p className="text-sm text-muted-foreground mb-4">15 free tool calls/month — no credit card required.</p>
+        {/* Main Card */}
+        <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm p-6 sm:p-8">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-white mb-1">
+            Create your account
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mb-4">
+            15 free tool calls / month — no credit card required.
+          </p>
 
-          <div className="flex flex-wrap gap-2 mb-5">
-            {["Google Ads", "Meta Ads", "LinkedIn", "TikTok", "Claude", "ChatGPT", "Cursor", "Gemini CLI", "+5 more"].map((t) => (
-              <span key={t} className="flex items-center gap-1 text-xs text-green-700 bg-green-50 border border-green-100 rounded-full px-2.5 py-1">
-                <CheckCircle2 className="w-3 h-3" /> {t}
+          <div className="flex flex-wrap gap-1.5 mb-5">
+            {["Google", "Meta", "LinkedIn", "TikTok", "Amazon", "ChatGPT", "Microsoft"].map((t) => (
+              <span
+                key={t}
+                className="flex items-center gap-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800 rounded-full px-2 py-0.5"
+              >
+                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" /> {t}
               </span>
             ))}
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm mb-4 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              {error}
+            <div className="bg-red-50 dark:bg-red-950/30 border border-red-200/80 dark:border-red-900/50 text-red-700 dark:text-red-300 rounded-xl px-3.5 py-2.5 text-xs mb-4 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+              <span>{error}</span>
             </div>
           )}
 
-          <div className="space-y-2.5 mb-6">
-            <a href="/api/auth/social/google" className="flex items-center justify-center gap-3 w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors">
+          {/* Social Logins */}
+          <div className="space-y-2 mb-5">
+            <a
+              href="/api/auth/social/google"
+              className="flex items-center justify-center gap-2.5 w-full border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:border-zinc-300 transition-colors"
+            >
               <GoogleIcon />
               Continue with Google
             </a>
-            <a href="/api/auth/social/facebook" className="flex items-center justify-center gap-3 w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors">
+            <a
+              href="/api/auth/social/facebook"
+              className="flex items-center justify-center gap-2.5 w-full border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:border-zinc-300 transition-colors"
+            >
               <FacebookIcon />
               Continue with Facebook
             </a>
-            <a href="/api/auth/social/linkedin" className="flex items-center justify-center gap-3 w-full border border-gray-200 rounded-lg px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors">
+            <a
+              href="/api/auth/social/linkedin"
+              className="flex items-center justify-center gap-2.5 w-full border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:border-zinc-300 transition-colors"
+            >
               <LinkedInIcon />
               Continue with LinkedIn
             </a>
           </div>
 
-          <div className="relative mb-6">
-            <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200" /></div>
-            <div className="relative flex justify-center text-xs text-gray-400 bg-white px-3">or sign up with email</div>
+          <div className="relative mb-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-zinc-200 dark:border-zinc-800" />
+            </div>
+            <div className="relative flex justify-center text-[11px] text-muted-foreground bg-white dark:bg-zinc-900 px-3 uppercase tracking-wider">
+              or sign up with email
+            </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Form */}
+          <form onSubmit={handleSubmit} className="space-y-3.5 text-xs sm:text-sm">
             <div>
-              <Label htmlFor="name">Full name <span className="text-muted-foreground">(optional)</span></Label>
+              <Label htmlFor="name" className="text-xs font-semibold">
+                Full Name <span className="text-muted-foreground font-normal">(optional)</span>
+              </Label>
               <Input
                 id="name"
                 type="text"
-                placeholder="Jane Smith"
+                placeholder="Alex Morgan"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1"
+                autoFocus
+                className="mt-1 h-9 text-xs sm:text-sm rounded-xl"
                 autoComplete="name"
               />
             </div>
             <div>
-              <Label htmlFor="email">Email address</Label>
+              <Label htmlFor="email" className="text-xs font-semibold">Email address</Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="you@example.com"
+                placeholder="you@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="mt-1"
+                className="mt-1 h-9 text-xs sm:text-sm rounded-xl"
                 autoComplete="email"
               />
             </div>
             <div>
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password" className="text-xs font-semibold">Password</Label>
               <div className="relative mt-1">
                 <Input
                   id="password"
@@ -171,35 +193,40 @@ export default function SignUpPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   autoComplete="new-password"
-                  className="pr-10"
+                  className="pr-10 h-9 text-xs sm:text-sm rounded-xl"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPw(!showPw)}
                   aria-label={showPw ? "Hide password" : "Show password"}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:text-foreground"
                 >
-                  {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
-            <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white" disabled={loading}>
-              {loading ? "Creating account…" : "Create free account"}
+
+            <Button
+              type="submit"
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white h-9 text-xs font-semibold rounded-xl shadow-xs mt-2"
+              disabled={loading}
+            >
+              {loading ? "Creating account…" : "Create Free Account"}
             </Button>
           </form>
 
-          <p className="text-xs text-muted-foreground mt-4 text-center">
-            By signing up you agree to our{" "}
-            <Link href="/terms" className="underline">Terms</Link>
+          <p className="text-[11px] text-muted-foreground mt-4 text-center">
+            By signing up, you agree to our{" "}
+            <Link href="/terms" className="underline hover:text-foreground">Terms</Link>
             {" "}and{" "}
-            <Link href="/privacy" className="underline">Privacy Policy</Link>.
+            <Link href="/privacy" className="underline hover:text-foreground">Privacy Policy</Link>.
           </p>
         </div>
 
-        <p className="text-center text-sm text-muted-foreground mt-6">
+        <p className="text-center text-xs text-muted-foreground mt-6">
           Already have an account?{" "}
-          <Link href="/sign-in" className="text-blue-600 hover:underline font-medium">
-            Sign in
+          <Link href="/sign-in" className="text-blue-600 hover:underline font-semibold">
+            Sign in &rarr;
           </Link>
         </p>
       </div>
